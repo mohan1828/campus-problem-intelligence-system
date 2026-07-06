@@ -17,7 +17,8 @@ export default function StudentPortal() {
   const [priority, setPriority] = useState('MEDIUM');
   const [locId, setLocId] = useState('');
   const [assetId, setAssetId] = useState('');
-  const [image, setImage] = useState('');
+  const [image, setImage] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string>('');
 
   // Smart Assistant State
   const [analysis, setAnalysis] = useState<any>(null);
@@ -56,9 +57,8 @@ export default function StudentPortal() {
   const handleImageUpload = (e: any) => {
     const file = e.target.files[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => setImage(reader.result as string);
-      reader.readAsDataURL(file);
+      setImage(file);
+      setImagePreview(URL.createObjectURL(file));
     }
   };
 
@@ -66,16 +66,29 @@ export default function StudentPortal() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      await fetch(`${API_URL}/api/complaints`, {
+      const formData = new FormData();
+      formData.append('title', title);
+      formData.append('description', desc);
+      formData.append('category', category);
+      formData.append('priority', priority);
+      if (assetId) formData.append('assetId', assetId);
+      if (user?.id) formData.append('userId', user.id);
+      if (image) formData.append('image', image);
+
+      const response = await fetch(`${API_URL}/api/complaints`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title, description: desc, category, priority,
-          assetId: assetId || undefined, imageUrl: image, userId: user?.id
-        })
+        body: formData
       });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to submit report');
+      }
+
       await fetchGlobalState();
-      setTitle(''); setDesc(''); setLocId(''); setAssetId(''); setImage(''); setAnalysis(null);
+      setTitle(''); setDesc(''); setLocId(''); setAssetId(''); setImage(null); setImagePreview(''); setAnalysis(null);
+    } catch (error: any) {
+      alert(`Upload Failed: ${error.message}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -159,12 +172,12 @@ export default function StudentPortal() {
                 <div className="flex items-center gap-4 bg-black/20 p-4 border border-white/5 rounded-xl">
                   <label className="flex items-center gap-2 cursor-pointer bg-primary/20 hover:bg-primary/30 text-primary border border-primary/30 px-6 py-3 rounded-xl transition-all font-bold text-sm shadow-lg shadow-primary/10">
                     <Camera size={18} /> Upload Image
-                    <input type="file" accept="image/png, image/jpeg, image/jpg" className="hidden" onChange={handleImageUpload} />
+                    <input type="file" accept="image/png, image/jpeg, image/jpg, image/webp" className="hidden" onChange={handleImageUpload} />
                   </label>
-                  {image && (
+                  {imagePreview && (
                     <div className="relative group">
-                      <img src={image} alt="Preview" className="h-16 w-16 object-cover rounded-lg border border-white/20 shadow-lg" />
-                      <button type="button" onClick={() => setImage('')} className="absolute -top-2 -right-2 bg-red-500 rounded-full p-1 hidden group-hover:block shadow-lg"><X size={14}/></button>
+                      <img src={imagePreview} alt="Preview" className="h-16 w-16 object-cover rounded-lg border border-white/20 shadow-lg" />
+                      <button type="button" onClick={() => { setImage(null); setImagePreview(''); }} className="absolute -top-2 -right-2 bg-red-500 rounded-full p-1 hidden group-hover:block shadow-lg"><X size={14}/></button>
                     </div>
                   )}
                 </div>
@@ -314,7 +327,7 @@ export default function StudentPortal() {
                   {selectedComplaint.imageUrl && (
                     <div>
                       <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Evidence Image</h4>
-                      <img src={selectedComplaint.imageUrl} alt="Evidence" className="rounded-2xl border border-white/10 max-h-64 object-cover shadow-lg w-full" />
+                      <img src={selectedComplaint.imageUrl.startsWith('/') ? `${API_URL}${selectedComplaint.imageUrl}` : selectedComplaint.imageUrl} alt="Evidence" className="rounded-2xl border border-white/10 max-h-64 object-cover shadow-lg w-full" />
                     </div>
                   )}
 

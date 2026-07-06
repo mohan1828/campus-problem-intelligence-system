@@ -3,12 +3,48 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
 
 dotenv.config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+const uploadDir = path.join(process.cwd(), 'uploads');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+app.use('/uploads', express.static(uploadDir));
+
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, uniqueSuffix + '-' + file.originalname.replace(/[^a-zA-Z0-9.]/g, ''));
+  }
+});
+
+const fileFilter = (req: any, file: any, cb: any) => {
+  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+  if (allowedTypes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Invalid file type. Only JPG, JPEG, PNG, and WEBP are allowed.'), false);
+  }
+};
+
+const upload = multer({ 
+  storage: storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: fileFilter
+});
+
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3001;
 
@@ -132,93 +168,109 @@ app.post('/api/complaints/analyze', async (req, res) => {
   });
 });
 
-app.post('/api/complaints', async (req, res) => {
-  const { title, description, category, priority, assetId, imageUrl, userId } = req.body;
-  
-  const complaint = await prisma.complaint.create({
-    data: {
-      title, description, category, priority, imageUrl,
-      status: 'OPEN',
-      userId: userId,
-      assetId: assetId || null
+app.post('/api/complaints', (req, res) => {
+  upload.single('image')(req, res, async (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({ error: err.message });
+    } else if (err) {
+      return res.status(400).json({ error: err.message });
+    }
+
+    try {
+      const { title, description, category, priority, assetId, userId } = req.body;
+      const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
+      
+      const complaint = await prisma.complaint.create({
+        data: {
+          title, description, category, priority, imageUrl,
+          status: 'OPEN',
+          userId: userId,
+          assetId: assetId || null
+        }
+      });
+
+      if (assetId) {
+        await prisma.asset.update({
+          where: { id: assetId },
+          data: { status: priority === 'CRITICAL' || priority === 'HIGH' ? 'CRITICAL' : 'WARNING', failureCount: { increment: 1 }, lastFailureDate: new Date() }
+        });
+
+        let currentAssetId = assetId;
+        let rootAssetId = assetId;
+        let maxDepth = 0;
+        const visited = new Set<string>();
+
+        while (currentAssetId && !visited.has(currentAssetId)) {
+          visited.add(currentAssetId);
+          const asset = await prisma.asset.findUnique({ where: { id: currentAssetId }, include: { dependentOn: true } });
+          if (asset && asset.dependentOn.length > 0) {
+            currentAssetId = asset.dependentOn[0].dependentOnId;
+            rootAssetId = currentAssetId;
+            maxDepth++;
+          } else {
+            break;
+          }
+        }
+
+        let cluster = await prisma.problemCluster.findFirst({
+          where: { rootCauseId: rootAssetId, status: 'ACTIVE' }
+        });
+
+        let affectedCount = 0;
+        const getAffected = async (id: string) => {
+          affectedCount++;
+          const deps = await prisma.assetDependency.findMany({ where: { dependentOnId: id } });
+          for (const dep of deps) {
+            if (!visited.has(dep.assetId)) {
+              visited.add(dep.assetId);
+              await getAffected(dep.assetId);
+            }
+          }
+        };
+        visited.clear();
+        await getAffected(rootAssetId);
+
+        const affectedStudentsCount = affectedCount * (category === 'WATER_SUPPLY' || category === 'ELECTRICAL' ? 300 : category === 'NETWORK' ? 150 : 50);
+        const affectedLocationsCount = Math.max(1, Math.floor(affectedCount / 2));
+        const affectedServicesCount = affectedCount;
+
+        let impactSeverityScore = priority === 'CRITICAL' ? 9.5 : priority === 'HIGH' ? 8.0 : priority === 'MEDIUM' ? 6.0 : 4.0;
+        if (affectedCount > 3) impactSeverityScore = Math.min(10, impactSeverityScore + (affectedCount * 0.2));
+        
+        const estimatedDisruptionLevel = impactSeverityScore >= 9 ? 'CRITICAL' : impactSeverityScore >= 7.5 ? 'HIGH' : impactSeverityScore >= 5 ? 'MEDIUM' : 'LOW';
+
+        if (!cluster) {
+          cluster = await prisma.problemCluster.create({
+            data: {
+              rootCauseId: rootAssetId, confidence: 92.5 + Math.min(5, maxDepth), status: 'ACTIVE',
+              affectedStudentsCount, affectedLocationsCount, affectedServicesCount,
+              impactSeverityScore, estimatedDisruptionLevel
+            }
+          });
+        } else {
+          await prisma.problemCluster.update({
+            where: { id: cluster.id },
+            data: {
+              affectedStudentsCount: cluster.affectedStudentsCount + Math.floor(affectedStudentsCount * 0.1),
+              impactSeverityScore: Math.min(10, cluster.impactSeverityScore + 0.1)
+            }
+          });
+        }
+
+        await prisma.complaint.update({
+          where: { id: complaint.id },
+          data: { clusterId: cluster.id }
+        });
+      }
+
+      res.json(complaint);
+    } catch (dbError) {
+      if (req.file) {
+        fs.unlink(req.file.path, () => {});
+      }
+      res.status(500).json({ error: 'Failed to create complaint' });
     }
   });
-
-  if (assetId) {
-    await prisma.asset.update({
-      where: { id: assetId },
-      data: { status: priority === 'CRITICAL' || priority === 'HIGH' ? 'CRITICAL' : 'WARNING', failureCount: { increment: 1 }, lastFailureDate: new Date() }
-    });
-
-    let currentAssetId = assetId;
-    let rootAssetId = assetId;
-    let maxDepth = 0;
-    const visited = new Set<string>();
-
-    while (currentAssetId && !visited.has(currentAssetId)) {
-      visited.add(currentAssetId);
-      const asset = await prisma.asset.findUnique({ where: { id: currentAssetId }, include: { dependentOn: true } });
-      if (asset && asset.dependentOn.length > 0) {
-        currentAssetId = asset.dependentOn[0].dependentOnId;
-        rootAssetId = currentAssetId;
-        maxDepth++;
-      } else {
-        break;
-      }
-    }
-
-    let cluster = await prisma.problemCluster.findFirst({
-      where: { rootCauseId: rootAssetId, status: 'ACTIVE' }
-    });
-
-    let affectedCount = 0;
-    const getAffected = async (id: string) => {
-      affectedCount++;
-      const deps = await prisma.assetDependency.findMany({ where: { dependentOnId: id } });
-      for (const dep of deps) {
-        if (!visited.has(dep.assetId)) {
-          visited.add(dep.assetId);
-          await getAffected(dep.assetId);
-        }
-      }
-    };
-    visited.clear();
-    await getAffected(rootAssetId);
-
-    const affectedStudentsCount = affectedCount * (category === 'WATER_SUPPLY' || category === 'ELECTRICAL' ? 300 : category === 'NETWORK' ? 150 : 50);
-    const affectedLocationsCount = Math.max(1, Math.floor(affectedCount / 2));
-    const affectedServicesCount = affectedCount;
-
-    let impactSeverityScore = priority === 'CRITICAL' ? 9.5 : priority === 'HIGH' ? 8.0 : priority === 'MEDIUM' ? 6.0 : 4.0;
-    if (affectedCount > 3) impactSeverityScore = Math.min(10, impactSeverityScore + (affectedCount * 0.2));
-    
-    const estimatedDisruptionLevel = impactSeverityScore >= 9 ? 'CRITICAL' : impactSeverityScore >= 7.5 ? 'HIGH' : impactSeverityScore >= 5 ? 'MEDIUM' : 'LOW';
-
-    if (!cluster) {
-      cluster = await prisma.problemCluster.create({
-        data: {
-          rootCauseId: rootAssetId, confidence: 92.5 + Math.min(5, maxDepth), status: 'ACTIVE',
-          affectedStudentsCount, affectedLocationsCount, affectedServicesCount,
-          impactSeverityScore, estimatedDisruptionLevel
-        }
-      });
-    } else {
-      await prisma.problemCluster.update({
-        where: { id: cluster.id },
-        data: {
-          affectedStudentsCount: cluster.affectedStudentsCount + Math.floor(affectedStudentsCount * 0.1),
-          impactSeverityScore: Math.min(10, cluster.impactSeverityScore + 0.1)
-        }
-      });
-    }
-
-    await prisma.complaint.update({
-      where: { id: complaint.id },
-      data: { clusterId: cluster.id }
-    });
-  }
-
-  res.json(complaint);
 });
 
 app.put('/api/complaints/:id', async (req, res) => {
