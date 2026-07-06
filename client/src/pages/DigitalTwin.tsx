@@ -57,10 +57,13 @@ export default function DigitalTwin() {
               <path d="M500,900 L500,780" /> {/* Gate to Admin */}
               <path d="M350,880 L500,880" /> {/* Security to Main Road */}
               <path d="M850,800 L500,800" /> {/* Parking to Main Road */}
+              <path d="M850,800 L850,860" /> {/* Student Parking to Parking Area */}
               <path d="M500,780 L500,650" /> {/* Admin to Blocks */}
               <path d="M300,650 L700,650" /> {/* Block A to B to C */}
+              <path d="M300,650 L320,660" /> {/* Block A to Washrooms */}
               <path d="M500,650 L500,500" /> {/* Blocks to Labs */}
               <path d="M250,500 L750,500" /> {/* CSE to ECE to Mech Labs */}
+              <path d="M250,500 L250,440" /> {/* CSE Lab to Computer Lab A */}
               <path d="M500,500 L500,350" /> {/* Labs to Library */}
               <path d="M500,350 L650,350" /> {/* Library to Server Room */}
               <path d="M500,350 L500,200 L150,200" /> {/* Library to Hostel */}

@@ -40,18 +40,36 @@ async function main() {
   const lAcadA = 'b20000000000000000000007';
   const lLabA = 'b20000000000000000000008';
   const lWashroomA = 'b20000000000000000000009';
+  const lGate = 'b20000000000000000000010';
+  const lSecurity = 'b20000000000000000000011';
+  const lCseLab = 'b20000000000000000000012';
+  const lEceLab = 'b20000000000000000000013';
+  const lMechLab = 'b20000000000000000000014';
+  const lAcadB = 'b20000000000000000000015';
+  const lAcadC = 'b20000000000000000000016';
+  const lServer = 'b2000000000000000SERVER';
+  const lParkingArea = 'b20000000000000000000018';
 
   await prisma.location.createMany({
     data: [
-      { id: lAdmin, name: 'Administration Block', type: 'BLOCK', x: 500, y: 780 },
-      { id: lLibrary, name: 'Central Library', type: 'BLOCK', x: 500, y: 350 },
       { id: lHostel, name: 'Main Hostel', type: 'BLOCK', x: 150, y: 200 },
-      { id: lCanteen, name: 'Central Canteen', type: 'BLOCK', x: 800, y: 250 },
-      { id: lParking, name: 'Student Parking', type: 'BLOCK', x: 850, y: 800 },
       { id: lSports, name: 'Sports Area', type: 'BLOCK', x: 400, y: 150 },
+      { id: lCanteen, name: 'Central Canteen', type: 'BLOCK', x: 800, y: 250 },
+      { id: lLibrary, name: 'Central Library', type: 'BLOCK', x: 500, y: 350 },
+      { id: lLabA, name: 'Computer Laboratory A', type: 'LAB', x: 250, y: 440 },
       { id: lAcadA, name: 'Academic Block A', type: 'BLOCK', x: 300, y: 650 },
-      { id: lLabA, name: 'Computer Laboratory A', type: 'LAB', x: 250, y: 500 },
       { id: lWashroomA, name: 'Washrooms Block A', type: 'ROOM', x: 320, y: 660 },
+      { id: lAdmin, name: 'Administration Block', type: 'BLOCK', x: 500, y: 780 },
+      { id: lParking, name: 'Student Parking', type: 'BLOCK', x: 850, y: 800 },
+      { id: lGate, name: 'Main Gate', type: 'GATE', x: 500, y: 900 },
+      { id: lSecurity, name: 'Security Office', type: 'BLOCK', x: 350, y: 880 },
+      { id: lCseLab, name: 'CSE Lab Complex', type: 'LAB', x: 250, y: 500 },
+      { id: lEceLab, name: 'ECE Lab Complex', type: 'LAB', x: 500, y: 500 },
+      { id: lMechLab, name: 'Mechanical Lab', type: 'LAB', x: 750, y: 500 },
+      { id: lAcadB, name: 'Academic Block B', type: 'BLOCK', x: 500, y: 650 },
+      { id: lAcadC, name: 'Academic Block C', type: 'BLOCK', x: 700, y: 650 },
+      { id: lServer, name: 'Main Server Room', type: 'SERVER_ROOM', x: 650, y: 350 },
+      { id: lParkingArea, name: 'Parking Area', type: 'BLOCK', x: 850, y: 860 },
     ]
   });
 
