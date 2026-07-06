@@ -35,8 +35,10 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
   logout: () => {
-    localStorage.removeItem('campus_user');
+    localStorage.clear();
+    sessionStorage.clear();
     set({ user: null, complaints: [], clusters: [], analytics: null });
+    window.location.href = '/';
   },
   setUsers: (users) => set({ users }),
   login: async (username, password) => {

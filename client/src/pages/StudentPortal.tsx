@@ -113,17 +113,22 @@ export default function StudentPortal() {
               {/* Dynamic Dropdowns */}
               <div>
                 <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Category</label>
-                <select value={category} onChange={e=>{setCategory(e.target.value); setAssetId('');}} className="w-full bg-black/40 border border-white/10 rounded-xl p-4 outline-none focus:border-primary transition-all font-medium appearance-none">
-                  <option className="bg-background" value="INFRASTRUCTURE">Infrastructure</option>
+                <select required value={category} onChange={e=>{setCategory(e.target.value); setAssetId('');}} className="w-full bg-black/40 border border-white/10 rounded-xl p-4 outline-none focus:border-primary transition-all font-medium appearance-none">
+                  <option className="bg-background" value="">Select Category</option>
                   <option className="bg-background" value="NETWORK">Network/IT</option>
                   <option className="bg-background" value="ELECTRICAL">Electrical</option>
-                  <option className="bg-background" value="AV">Audio/Visual</option>
+                  <option className="bg-background" value="WATER_SUPPLY">Water Supply</option>
+                  <option className="bg-background" value="PLUMBING">Plumbing</option>
+                  <option className="bg-background" value="INFRASTRUCTURE">Infrastructure</option>
+                  <option className="bg-background" value="SECURITY">Security</option>
+                  <option className="bg-background" value="LABORATORY">Laboratory</option>
+                  <option className="bg-background" value="AUDIO_VISUAL">Audio/Visual</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Priority</label>
-                <select value={priority} onChange={e=>setPriority(e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-xl p-4 outline-none focus:border-primary transition-all font-medium appearance-none">
+                <select required value={priority} onChange={e=>setPriority(e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-xl p-4 outline-none focus:border-primary transition-all font-medium appearance-none">
                   <option className="bg-background" value="LOW">Low</option>
                   <option className="bg-background" value="MEDIUM">Medium</option>
                   <option className="bg-background" value="HIGH">High</option>
@@ -141,8 +146,10 @@ export default function StudentPortal() {
 
               <div>
                 <label className="block text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Affected Asset</label>
-                <select value={assetId} onChange={e=>setAssetId(e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-xl p-4 outline-none focus:border-primary transition-all font-medium appearance-none">
-                  <option className="bg-background" value="">Select Asset (Filtered by Category)</option>
+                <select required value={assetId} onChange={e=>setAssetId(e.target.value)} className="w-full bg-black/40 border border-white/10 rounded-xl p-4 outline-none focus:border-primary transition-all font-medium appearance-none">
+                  <option className="bg-background" value="">
+                    {category ? (filteredAssets.length === 0 ? "No assets available for this category" : "Select Asset") : "Select Category First"}
+                  </option>
                   {filteredAssets.map(a => <option className="bg-background" key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               </div>

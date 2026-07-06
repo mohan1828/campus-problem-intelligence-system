@@ -11,9 +11,6 @@ export default function Dashboard() {
   const metrics = analytics?.metrics || { activeClusters: 0, criticalAssets: 0, activeComplaints: 0, resolvedToday: 0, escalated: 0 };
 
   const overallHealth = health.overall;
-  const netHealth = health.network;
-  const elecHealth = health.electrical;
-  const avHealth = health.av;
 
   const openComplaints = metrics.activeComplaints;
   const resolvedToday = metrics.resolvedToday;
@@ -51,19 +48,16 @@ export default function Dashboard() {
               </span>
             </div>
             
-            <div className="grid grid-cols-2 gap-2 mt-4 text-[10px] uppercase font-bold tracking-wider">
-              <div className="bg-black/30 rounded p-2 border border-white/5">
-                <span className="text-muted-foreground block mb-1">Network</span>
-                <span className={netHealth < 80 ? 'text-red-400' : 'text-emerald-400'}>{netHealth}%</span>
-              </div>
-              <div className="bg-black/30 rounded p-2 border border-white/5">
-                <span className="text-muted-foreground block mb-1">Electrical</span>
-                <span className={elecHealth < 80 ? 'text-red-400' : 'text-emerald-400'}>{elecHealth}%</span>
-              </div>
-              <div className="bg-black/30 rounded p-2 border border-white/5">
-                <span className="text-muted-foreground block mb-1">Audio/Visual</span>
-                <span className={avHealth < 80 ? 'text-red-400' : 'text-emerald-400'}>{avHealth}%</span>
-              </div>
+            <div className="grid grid-cols-2 gap-2 mt-4 text-[10px] uppercase font-bold tracking-wider max-h-32 overflow-y-auto scrollbar-thin pr-1">
+              {Object.keys(health).filter(k => k !== 'overall').map(cat => {
+                const val = health[cat];
+                return (
+                  <div key={cat} className="bg-black/30 rounded p-2 border border-white/5">
+                    <span className="text-muted-foreground block mb-1 truncate">{cat.replace('_', ' ')}</span>
+                    <span className={val < 80 ? 'text-red-400' : 'text-emerald-400'}>{val}%</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
