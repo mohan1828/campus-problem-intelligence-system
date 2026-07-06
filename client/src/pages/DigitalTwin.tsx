@@ -93,7 +93,7 @@ export default function DigitalTwin() {
                   />
                   {/* Building Type Icon */}
                   <foreignObject x={(loc.x || 0) - 12} y={(loc.y || 0) - 12} width="24" height="24">
-                    {loc.id.includes('SERVER') ? <ServerCrash size={24} className="text-white" /> : <Building2 size={24} className="text-white" />}
+                    {loc.type === 'SERVER_ROOM' ? <ServerCrash size={24} className="text-white" /> : <Building2 size={24} className="text-white" />}
                   </foreignObject>
                   {/* Label */}
                   <text x={loc.x} y={(loc.y || 0) + 55} textAnchor="middle" fill="#a1a1aa" className="text-[12px] font-bold tracking-wider" style={{ textShadow: '0 2px 4px rgba(0,0,0,0.8)' }}>

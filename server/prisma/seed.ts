@@ -47,7 +47,7 @@ async function main() {
   const lMechLab = 'b20000000000000000000014';
   const lAcadB = 'b20000000000000000000015';
   const lAcadC = 'b20000000000000000000016';
-  const lServer = 'b2000000000000000SERVER';
+  const lServer = 'b20000000000000000000017';
   const lParkingArea = 'b20000000000000000000018';
 
   await prisma.location.createMany({
