@@ -111,11 +111,10 @@ export default function Login() {
 
         <div className="mt-8 pt-6 border-t border-white/10 text-center">
           <p className="text-xs text-muted-foreground font-medium mb-2 uppercase tracking-wider">Demo Credentials</p>
-          <div className="grid grid-cols-2 gap-2 text-[10px] text-white/60 font-mono text-left bg-black/40 p-3 rounded-xl border border-white/5">
+          <div className="flex flex-wrap justify-center gap-4 text-[10px] text-white/60 font-mono bg-black/40 p-3 rounded-xl border border-white/5">
             <p>Admin: admin/admin123</p>
             <p>Student: CS24B1012/password123</p>
-            <p>Net: netstaff01/net123</p>
-            <p>Elec: elecstaff01/elec123</p>
+            <p>Staff: staff/staff123</p>
           </div>
         </div>
       </motion.div>

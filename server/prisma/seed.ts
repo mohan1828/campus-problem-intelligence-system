@@ -74,86 +74,93 @@ async function main() {
   });
 
   console.log('Seeding Assets...');
-  // Network
-  const aRouter = 'c30000000000000000000001';
-  const aSwitch = 'c30000000000000000000002';
-  const aFirewall = 'c30000000000000000000003';
-  const aWifi = 'c30000000000000000000004';
-  const aServerRack = 'c30000000000000000000005';
-  
-  // Electrical
-  const aGen = 'c30000000000000000000006';
-  const aUPS = 'c30000000000000000000007';
-  const aDist = 'c30000000000000000000008';
-  const aPowerPanel = 'c30000000000000000000009';
-  const aWiring = 'c30000000000000000000010';
-
-  // Water Supply / Plumbing
-  const aTank = 'c30000000000000000000011';
-  const aPump = 'c30000000000000000000012';
-  const aValve = 'c30000000000000000000013';
-  const aPipeline = 'c30000000000000000000014';
-  const aSupplyLine = 'c30000000000000000000015';
-  const aCooler = 'c30000000000000000000016';
-  const aPurifier = 'c30000000000000000000017';
-  const aWashBasin = 'c30000000000000000000018';
-  const aTap = 'c30000000000000000000019';
-  const aFlushTank = 'c30000000000000000000020';
-
-  // Security
-  const aBiometric = 'c30000000000000000000021';
-  const aCCTV = 'c30000000000000000000022';
-  const aAccessCtrl = 'c30000000000000000000023';
-
-  // Laboratory / AV
-  const aProj = 'c30000000000000000000024';
-  const aComputer = 'c30000000000000000000025';
-  const aPrinter = 'c30000000000000000000026';
-  const aLabEq = 'c30000000000000000000027';
-
-  // Infrastructure
-  const aRoof = 'c30000000000000000000028';
 
   const assetsData = [
-    // Network
-    { id: aRouter, name: 'Core Router', type: 'NETWORK', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 98, failureCount: 1, maintenanceCostEstimate: 500 },
-    { id: aFirewall, name: 'Main Firewall', type: 'NETWORK', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 95, failureCount: 1, maintenanceCostEstimate: 300 },
-    { id: aSwitch, name: 'Main Switch', type: 'NETWORK', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 90, failureCount: 2, maintenanceCostEstimate: 200 },
-    { id: aServerRack, name: 'Server Rack 1', type: 'NETWORK', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 99, failureCount: 0, maintenanceCostEstimate: 100 },
-    { id: aWifi, name: 'WiFi AP Lab A', type: 'NETWORK', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 85, failureCount: 5, maintenanceCostEstimate: 50 },
-
-    // Electrical
-    { id: aGen, name: 'Main Generator', type: 'ELECTRICAL', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 92, failureCount: 1, maintenanceCostEstimate: 1000 },
-    { id: aUPS, name: 'Lab A UPS', type: 'ELECTRICAL', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 88, failureCount: 2, maintenanceCostEstimate: 150 },
-    { id: aPowerPanel, name: 'Main Power Panel', type: 'ELECTRICAL', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 95, failureCount: 1, maintenanceCostEstimate: 400 },
-    { id: aDist, name: 'Distribution Board Lab A', type: 'ELECTRICAL', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 90, failureCount: 2, maintenanceCostEstimate: 120 },
-    { id: aWiring, name: 'Electrical Wiring Lab A', type: 'ELECTRICAL', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 99, failureCount: 0, maintenanceCostEstimate: 0 },
-
-    // Water/Plumbing
-    { id: aTank, name: 'Overhead Water Tank', type: 'WATER_SUPPLY', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 95, failureCount: 0, maintenanceCostEstimate: 300 },
-    { id: aPump, name: 'Main Water Pump', type: 'WATER_SUPPLY', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 80, failureCount: 4, maintenanceCostEstimate: 250 },
-    { id: aPipeline, name: 'Main Water Pipeline', type: 'PLUMBING', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 92, failureCount: 1, maintenanceCostEstimate: 500 },
-    { id: aSupplyLine, name: 'Water Supply Line Acad A', type: 'PLUMBING', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 90, failureCount: 2, maintenanceCostEstimate: 100 },
-    { id: aValve, name: 'Main Water Valve', type: 'PLUMBING', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 85, failureCount: 3, maintenanceCostEstimate: 50 },
-    { id: aCooler, name: 'Drinking Water Cooler', type: 'WATER_SUPPLY', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 88, failureCount: 2, maintenanceCostEstimate: 70 },
-    { id: aPurifier, name: 'Water Purifier', type: 'WATER_SUPPLY', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 80, failureCount: 5, maintenanceCostEstimate: 90 },
-    { id: aWashBasin, name: 'Wash Basin 1', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 98, failureCount: 1, maintenanceCostEstimate: 20 },
-    { id: aTap, name: 'Water Tap 1', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 90, failureCount: 3, maintenanceCostEstimate: 10 },
-    { id: aFlushTank, name: 'Flush Tank 1', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 85, failureCount: 4, maintenanceCostEstimate: 30 },
-
-    // Security
-    { id: aBiometric, name: 'Biometric Device Lab A', type: 'SECURITY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 82, failureCount: 6, maintenanceCostEstimate: 100 },
-    { id: aCCTV, name: 'CCTV Camera Lab A', type: 'SECURITY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 95, failureCount: 1, maintenanceCostEstimate: 80 },
-    { id: aAccessCtrl, name: 'Access Controller', type: 'SECURITY', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 97, failureCount: 0, maintenanceCostEstimate: 200 },
-
-    // Lab & AV
-    { id: aProj, name: 'Projector Lab A', type: 'AUDIO_VISUAL', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 89, failureCount: 3, maintenanceCostEstimate: 150 },
-    { id: aComputer, name: 'Lab Computer 01', type: 'LABORATORY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 96, failureCount: 1, maintenanceCostEstimate: 50 },
-    { id: aPrinter, name: 'Lab A Printer', type: 'LABORATORY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 75, failureCount: 8, maintenanceCostEstimate: 60 },
-    { id: aLabEq, name: 'Lab Testing Equipment', type: 'LABORATORY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 99, failureCount: 0, maintenanceCostEstimate: 500 },
-    
-    // Infrastructure
-    { id: aRoof, name: 'Academic Block A Roof', type: 'INFRASTRUCTURE', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 98, failureCount: 1, maintenanceCostEstimate: 1000 },
+{ id: "c30000000000000000000001", name: 'WiFi Access Point', type: 'NETWORK', locationId: lCseLab, status: 'HEALTHY', reliabilityScore: 96, failureCount: 0, maintenanceCostEstimate: 266 },
+    { id: "c30000000000000000000002", name: 'Network Switch', type: 'NETWORK', locationId: lCseLab, status: 'HEALTHY', reliabilityScore: 97, failureCount: 3, maintenanceCostEstimate: 59 },
+    { id: "c30000000000000000000003", name: 'Computer Systems', type: 'LABORATORY', locationId: lCseLab, status: 'HEALTHY', reliabilityScore: 83, failureCount: 3, maintenanceCostEstimate: 367 },
+    { id: "c30000000000000000000004", name: 'Projector', type: 'AUDIO_VISUAL', locationId: lCseLab, status: 'HEALTHY', reliabilityScore: 97, failureCount: 2, maintenanceCostEstimate: 361 },
+    { id: "c30000000000000000000005", name: 'Printer', type: 'NETWORK', locationId: lCseLab, status: 'HEALTHY', reliabilityScore: 84, failureCount: 3, maintenanceCostEstimate: 268 },
+    { id: "c30000000000000000000006", name: 'UPS', type: 'ELECTRICAL', locationId: lCseLab, status: 'HEALTHY', reliabilityScore: 81, failureCount: 0, maintenanceCostEstimate: 301 },
+    { id: "c30000000000000000000007", name: 'WiFi Access Point', type: 'NETWORK', locationId: lEceLab, status: 'HEALTHY', reliabilityScore: 93, failureCount: 3, maintenanceCostEstimate: 423 },
+    { id: "c30000000000000000000008", name: 'Network Switch', type: 'NETWORK', locationId: lEceLab, status: 'HEALTHY', reliabilityScore: 88, failureCount: 1, maintenanceCostEstimate: 230 },
+    { id: "c30000000000000000000009", name: 'Router', type: 'NETWORK', locationId: lEceLab, status: 'HEALTHY', reliabilityScore: 98, failureCount: 2, maintenanceCostEstimate: 193 },
+    { id: "c30000000000000000000010", name: 'UPS', type: 'ELECTRICAL', locationId: lEceLab, status: 'HEALTHY', reliabilityScore: 85, failureCount: 1, maintenanceCostEstimate: 211 },
+    { id: "c30000000000000000000011", name: 'Distribution Board', type: 'ELECTRICAL', locationId: lEceLab, status: 'HEALTHY', reliabilityScore: 90, failureCount: 2, maintenanceCostEstimate: 203 },
+    { id: "c30000000000000000000012", name: 'Projector', type: 'AUDIO_VISUAL', locationId: lEceLab, status: 'HEALTHY', reliabilityScore: 84, failureCount: 4, maintenanceCostEstimate: 466 },
+    { id: "c30000000000000000000013", name: 'Lab Equipment', type: 'LABORATORY', locationId: lEceLab, status: 'HEALTHY', reliabilityScore: 80, failureCount: 3, maintenanceCostEstimate: 474 },
+    { id: "c30000000000000000000014", name: 'WiFi Access Point', type: 'NETWORK', locationId: lMechLab, status: 'HEALTHY', reliabilityScore: 96, failureCount: 3, maintenanceCostEstimate: 108 },
+    { id: "c30000000000000000000015", name: 'Switch', type: 'NETWORK', locationId: lMechLab, status: 'HEALTHY', reliabilityScore: 87, failureCount: 1, maintenanceCostEstimate: 79 },
+    { id: "c30000000000000000000016", name: 'Distribution Board', type: 'ELECTRICAL', locationId: lMechLab, status: 'HEALTHY', reliabilityScore: 81, failureCount: 0, maintenanceCostEstimate: 530 },
+    { id: "c30000000000000000000017", name: 'Lab Equipment', type: 'LABORATORY', locationId: lMechLab, status: 'HEALTHY', reliabilityScore: 96, failureCount: 0, maintenanceCostEstimate: 192 },
+    { id: "c30000000000000000000018", name: 'Projector', type: 'AUDIO_VISUAL', locationId: lMechLab, status: 'HEALTHY', reliabilityScore: 88, failureCount: 3, maintenanceCostEstimate: 490 },
+    { id: "c30000000000000000000019", name: 'Biometric Device', type: 'SECURITY', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 82, failureCount: 0, maintenanceCostEstimate: 193 },
+    { id: "c30000000000000000000020", name: 'CCTV Camera', type: 'SECURITY', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 96, failureCount: 3, maintenanceCostEstimate: 269 },
+    { id: "c30000000000000000000021", name: 'WiFi AP', type: 'NETWORK', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 95, failureCount: 2, maintenanceCostEstimate: 133 },
+    { id: "c30000000000000000000022", name: 'Router', type: 'NETWORK', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 94, failureCount: 2, maintenanceCostEstimate: 278 },
+    { id: "c30000000000000000000023", name: 'Distribution Board', type: 'ELECTRICAL', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 99, failureCount: 1, maintenanceCostEstimate: 330 },
+    { id: "c30000000000000000000024", name: 'Water Purifier', type: 'WATER_SUPPLY', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 91, failureCount: 4, maintenanceCostEstimate: 263 },
+    { id: "c30000000000000000000025", name: 'Water Cooler', type: 'WATER_SUPPLY', locationId: lAcadA, status: 'HEALTHY', reliabilityScore: 90, failureCount: 4, maintenanceCostEstimate: 51 },
+    { id: "c30000000000000000000026", name: 'Biometric Device', type: 'SECURITY', locationId: lAcadB, status: 'HEALTHY', reliabilityScore: 96, failureCount: 0, maintenanceCostEstimate: 419 },
+    { id: "c30000000000000000000027", name: 'CCTV Camera', type: 'SECURITY', locationId: lAcadB, status: 'HEALTHY', reliabilityScore: 95, failureCount: 2, maintenanceCostEstimate: 178 },
+    { id: "c30000000000000000000028", name: 'WiFi AP', type: 'NETWORK', locationId: lAcadB, status: 'HEALTHY', reliabilityScore: 99, failureCount: 3, maintenanceCostEstimate: 503 },
+    { id: "c30000000000000000000029", name: 'Router', type: 'NETWORK', locationId: lAcadB, status: 'HEALTHY', reliabilityScore: 94, failureCount: 0, maintenanceCostEstimate: 540 },
+    { id: "c30000000000000000000030", name: 'Distribution Board', type: 'ELECTRICAL', locationId: lAcadB, status: 'HEALTHY', reliabilityScore: 81, failureCount: 2, maintenanceCostEstimate: 312 },
+    { id: "c30000000000000000000031", name: 'Water Purifier', type: 'WATER_SUPPLY', locationId: lAcadB, status: 'HEALTHY', reliabilityScore: 93, failureCount: 3, maintenanceCostEstimate: 425 },
+    { id: "c30000000000000000000032", name: 'Water Cooler', type: 'WATER_SUPPLY', locationId: lAcadB, status: 'HEALTHY', reliabilityScore: 93, failureCount: 2, maintenanceCostEstimate: 411 },
+    { id: "c30000000000000000000033", name: 'Biometric Device', type: 'SECURITY', locationId: lAcadC, status: 'HEALTHY', reliabilityScore: 86, failureCount: 3, maintenanceCostEstimate: 267 },
+    { id: "c30000000000000000000034", name: 'CCTV Camera', type: 'SECURITY', locationId: lAcadC, status: 'HEALTHY', reliabilityScore: 81, failureCount: 4, maintenanceCostEstimate: 53 },
+    { id: "c30000000000000000000035", name: 'WiFi AP', type: 'NETWORK', locationId: lAcadC, status: 'HEALTHY', reliabilityScore: 88, failureCount: 1, maintenanceCostEstimate: 264 },
+    { id: "c30000000000000000000036", name: 'Router', type: 'NETWORK', locationId: lAcadC, status: 'HEALTHY', reliabilityScore: 85, failureCount: 2, maintenanceCostEstimate: 376 },
+    { id: "c30000000000000000000037", name: 'Distribution Board', type: 'ELECTRICAL', locationId: lAcadC, status: 'HEALTHY', reliabilityScore: 98, failureCount: 4, maintenanceCostEstimate: 179 },
+    { id: "c30000000000000000000038", name: 'Water Purifier', type: 'WATER_SUPPLY', locationId: lAcadC, status: 'HEALTHY', reliabilityScore: 97, failureCount: 1, maintenanceCostEstimate: 516 },
+    { id: "c30000000000000000000039", name: 'Water Cooler', type: 'WATER_SUPPLY', locationId: lAcadC, status: 'HEALTHY', reliabilityScore: 94, failureCount: 1, maintenanceCostEstimate: 65 },
+    { id: "c30000000000000000000040", name: 'WiFi AP', type: 'NETWORK', locationId: lLibrary, status: 'HEALTHY', reliabilityScore: 90, failureCount: 1, maintenanceCostEstimate: 271 },
+    { id: "c30000000000000000000041", name: 'Router', type: 'NETWORK', locationId: lLibrary, status: 'HEALTHY', reliabilityScore: 94, failureCount: 4, maintenanceCostEstimate: 357 },
+    { id: "c30000000000000000000042", name: 'CCTV', type: 'SECURITY', locationId: lLibrary, status: 'HEALTHY', reliabilityScore: 82, failureCount: 3, maintenanceCostEstimate: 511 },
+    { id: "c30000000000000000000043", name: 'Printer', type: 'NETWORK', locationId: lLibrary, status: 'HEALTHY', reliabilityScore: 95, failureCount: 3, maintenanceCostEstimate: 481 },
+    { id: "c30000000000000000000044", name: 'Projector', type: 'AUDIO_VISUAL', locationId: lLibrary, status: 'HEALTHY', reliabilityScore: 85, failureCount: 2, maintenanceCostEstimate: 460 },
+    { id: "c30000000000000000000045", name: 'WiFi AP', type: 'NETWORK', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 86, failureCount: 0, maintenanceCostEstimate: 124 },
+    { id: "c30000000000000000000046", name: 'Router', type: 'NETWORK', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 89, failureCount: 3, maintenanceCostEstimate: 329 },
+    { id: "c30000000000000000000047", name: 'CCTV', type: 'SECURITY', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 95, failureCount: 1, maintenanceCostEstimate: 368 },
+    { id: "c30000000000000000000048", name: 'Water Pump', type: 'WATER_SUPPLY', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 85, failureCount: 0, maintenanceCostEstimate: 446 },
+    { id: "c30000000000000000000049", name: 'Water Tank', type: 'WATER_SUPPLY', locationId: lHostel, status: 'HEALTHY', reliabilityScore: 84, failureCount: 1, maintenanceCostEstimate: 179 },
+    { id: "c30000000000000000000050", name: 'Main Switch', type: 'NETWORK', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 81, failureCount: 3, maintenanceCostEstimate: 168 },
+    { id: "c30000000000000000000051", name: 'Core Router', type: 'NETWORK', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 94, failureCount: 2, maintenanceCostEstimate: 290 },
+    { id: "c30000000000000000000052", name: 'Firewall', type: 'NETWORK', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 99, failureCount: 2, maintenanceCostEstimate: 450 },
+    { id: "c30000000000000000000053", name: 'Server', type: 'NETWORK', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 86, failureCount: 3, maintenanceCostEstimate: 162 },
+    { id: "c30000000000000000000054", name: 'CCTV', type: 'SECURITY', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 89, failureCount: 1, maintenanceCostEstimate: 340 },
+    { id: "c30000000000000000000055", name: 'Biometric Device', type: 'SECURITY', locationId: lAdmin, status: 'HEALTHY', reliabilityScore: 91, failureCount: 0, maintenanceCostEstimate: 384 },
+    { id: "c30000000000000000000056", name: 'Water Valve', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 94, failureCount: 1, maintenanceCostEstimate: 73 },
+    { id: "c30000000000000000000057", name: 'Main Pipeline', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 92, failureCount: 3, maintenanceCostEstimate: 205 },
+    { id: "c30000000000000000000058", name: 'Water Supply Line', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 92, failureCount: 0, maintenanceCostEstimate: 94 },
+    { id: "c30000000000000000000059", name: 'Flush Tank', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 86, failureCount: 3, maintenanceCostEstimate: 148 },
+    { id: "c30000000000000000000060", name: 'Wash Basin', type: 'PLUMBING', locationId: lWashroomA, status: 'HEALTHY', reliabilityScore: 88, failureCount: 0, maintenanceCostEstimate: 349 },
+    { id: "c30000000000000000000061", name: 'CCTV Controller', type: 'SECURITY', locationId: lSecurity, status: 'HEALTHY', reliabilityScore: 83, failureCount: 4, maintenanceCostEstimate: 434 },
+    { id: "c30000000000000000000062", name: 'Access Controller', type: 'SECURITY', locationId: lSecurity, status: 'HEALTHY', reliabilityScore: 93, failureCount: 3, maintenanceCostEstimate: 399 },
+    { id: "c30000000000000000000063", name: 'Biometric Device', type: 'SECURITY', locationId: lSecurity, status: 'HEALTHY', reliabilityScore: 85, failureCount: 3, maintenanceCostEstimate: 53 },
+    { id: "c30000000000000000000064", name: 'CCTV Camera', type: 'SECURITY', locationId: lParking, status: 'HEALTHY', reliabilityScore: 90, failureCount: 3, maintenanceCostEstimate: 186 },
+    { id: "c30000000000000000000065", name: 'Security Camera', type: 'SECURITY', locationId: lParking, status: 'HEALTHY', reliabilityScore: 93, failureCount: 2, maintenanceCostEstimate: 275 },
+    { id: "c30000000000000000000066", name: 'Lighting Panel', type: 'ELECTRICAL', locationId: lParking, status: 'HEALTHY', reliabilityScore: 86, failureCount: 0, maintenanceCostEstimate: 440 },
+    { id: "c30000000000000000000067", name: 'Biometric Device', type: 'SECURITY', locationId: lGate, status: 'HEALTHY', reliabilityScore: 87, failureCount: 4, maintenanceCostEstimate: 355 },
+    { id: "c30000000000000000000068", name: 'CCTV', type: 'SECURITY', locationId: lGate, status: 'HEALTHY', reliabilityScore: 91, failureCount: 1, maintenanceCostEstimate: 392 },
+    { id: "c30000000000000000000069", name: 'Access Controller', type: 'SECURITY', locationId: lGate, status: 'HEALTHY', reliabilityScore: 96, failureCount: 4, maintenanceCostEstimate: 155 },
+    { id: "c30000000000000000000070", name: 'Flood Lights', type: 'ELECTRICAL', locationId: lSports, status: 'HEALTHY', reliabilityScore: 89, failureCount: 3, maintenanceCostEstimate: 312 },
+    { id: "c30000000000000000000071", name: 'CCTV', type: 'SECURITY', locationId: lSports, status: 'HEALTHY', reliabilityScore: 84, failureCount: 4, maintenanceCostEstimate: 240 },
+    { id: "c30000000000000000000072", name: 'Water Supply', type: 'WATER_SUPPLY', locationId: lSports, status: 'HEALTHY', reliabilityScore: 99, failureCount: 2, maintenanceCostEstimate: 376 },
+    { id: "c30000000000000000000073", name: 'Water Purifier', type: 'WATER_SUPPLY', locationId: lCanteen, status: 'HEALTHY', reliabilityScore: 89, failureCount: 1, maintenanceCostEstimate: 70 },
+    { id: "c30000000000000000000074", name: 'Water Cooler', type: 'WATER_SUPPLY', locationId: lCanteen, status: 'HEALTHY', reliabilityScore: 85, failureCount: 4, maintenanceCostEstimate: 87 },
+    { id: "c30000000000000000000075", name: 'Electrical Panel', type: 'ELECTRICAL', locationId: lCanteen, status: 'HEALTHY', reliabilityScore: 93, failureCount: 1, maintenanceCostEstimate: 322 },
+    { id: "c30000000000000000000076", name: 'CCTV', type: 'SECURITY', locationId: lCanteen, status: 'HEALTHY', reliabilityScore: 97, failureCount: 1, maintenanceCostEstimate: 523 },
+    { id: "c30000000000000000000077", name: 'WiFi AP', type: 'NETWORK', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 80, failureCount: 3, maintenanceCostEstimate: 155 },
+    { id: "c30000000000000000000078", name: 'Lab Computer 01', type: 'LABORATORY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 82, failureCount: 0, maintenanceCostEstimate: 245 },
+    { id: "c30000000000000000000079", name: 'Projector', type: 'AUDIO_VISUAL', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 94, failureCount: 1, maintenanceCostEstimate: 346 },
+    { id: "c30000000000000000000080", name: 'Lab A Printer', type: 'LABORATORY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 82, failureCount: 1, maintenanceCostEstimate: 292 },
+    { id: "c30000000000000000000081", name: 'Lab Testing Equipment', type: 'LABORATORY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 85, failureCount: 1, maintenanceCostEstimate: 277 },
+    { id: "c30000000000000000000082", name: 'Lab A UPS', type: 'ELECTRICAL', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 84, failureCount: 3, maintenanceCostEstimate: 300 },
+    { id: "c30000000000000000000083", name: 'Distribution Board', type: 'ELECTRICAL', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 90, failureCount: 1, maintenanceCostEstimate: 483 },
+    { id: "c30000000000000000000084", name: 'Biometric Device', type: 'SECURITY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 81, failureCount: 2, maintenanceCostEstimate: 397 },
+    { id: "c30000000000000000000085", name: 'CCTV Camera', type: 'SECURITY', locationId: lLabA, status: 'HEALTHY', reliabilityScore: 89, failureCount: 4, maintenanceCostEstimate: 195 },
   ];
 
   await prisma.asset.createMany({ data: assetsData });
@@ -164,43 +171,33 @@ async function main() {
     await prisma.assetDependency.create({ data: { id, assetId, dependentOnId } });
   };
 
-  // Network: Router -> Firewall -> Switch -> ServerRack -> WiFi
-  // Wait, Router -> Firewall -> Switch -> Server Rack -> WiFi
-  await dep(aFirewall, aRouter, 'd40000000000000000000001');
-  await dep(aSwitch, aFirewall, 'd40000000000000000000002');
-  await dep(aServerRack, aSwitch, 'd40000000000000000000003');
-  await dep(aWifi, aSwitch, 'd40000000000000000000004');
-  
-  // Electrical: Gen -> PowerPanel -> DistBoard -> UPS -> Wiring
-  await dep(aPowerPanel, aGen, 'd40000000000000000000005');
-  await dep(aDist, aPowerPanel, 'd40000000000000000000006');
-  await dep(aUPS, aDist, 'd40000000000000000000007');
-  await dep(aWiring, aDist, 'd40000000000000000000008');
-
-  // Water/Plumbing: Pump -> Tank -> Pipeline -> SupplyLine -> Valve -> Cooler, Purifier, WashBasin, Tap, FlushTank
-  await dep(aTank, aPump, 'd40000000000000000000009');
-  await dep(aPipeline, aTank, 'd40000000000000000000010');
-  await dep(aSupplyLine, aPipeline, 'd40000000000000000000011');
-  await dep(aValve, aSupplyLine, 'd40000000000000000000012');
-  await dep(aCooler, aValve, 'd40000000000000000000013');
-  await dep(aPurifier, aValve, 'd40000000000000000000014');
-  await dep(aWashBasin, aValve, 'd40000000000000000000015');
-  await dep(aTap, aValve, 'd40000000000000000000016');
-  await dep(aFlushTank, aValve, 'd40000000000000000000017');
-
-  // Security cross dependencies: Biometric relies on Switch & Wiring
-  await dep(aBiometric, aSwitch, 'd40000000000000000000018');
-  await dep(aBiometric, aWiring, 'd40000000000000000000019');
-  
-  await dep(aCCTV, aSwitch, 'd40000000000000000000020');
-  await dep(aCCTV, aWiring, 'd40000000000000000000021');
-
-  // Lab cross dependencies
-  await dep(aComputer, aUPS, 'd40000000000000000000022');
-  await dep(aComputer, aSwitch, 'd40000000000000000000023');
-  await dep(aPrinter, aUPS, 'd40000000000000000000024');
-  await dep(aPrinter, aSwitch, 'd40000000000000000000025');
-  await dep(aProj, aUPS, 'd40000000000000000000026');
+await dep("c30000000000000000000001", "c30000000000000000000002", "d40000000000000000000001");
+  await dep("c30000000000000000000005", "c30000000000000000000002", "d40000000000000000000002");
+  await dep("c30000000000000000000003", "c30000000000000000000006", "d40000000000000000000003");
+  await dep("c30000000000000000000002", "c30000000000000000000006", "d40000000000000000000004");
+  await dep("c30000000000000000000008", "c30000000000000000000009", "d40000000000000000000005");
+  await dep("c30000000000000000000007", "c30000000000000000000008", "d40000000000000000000006");
+  await dep("c30000000000000000000010", "c30000000000000000000011", "d40000000000000000000007");
+  await dep("c30000000000000000000008", "c30000000000000000000010", "d40000000000000000000008");
+  await dep("c30000000000000000000009", "c30000000000000000000011", "d40000000000000000000009");
+  await dep("c30000000000000000000014", "c30000000000000000000015", "d40000000000000000000010");
+  await dep("c30000000000000000000021", "c30000000000000000000022", "d40000000000000000000011");
+  await dep("c30000000000000000000022", "c30000000000000000000023", "d40000000000000000000012");
+  await dep("c30000000000000000000028", "c30000000000000000000029", "d40000000000000000000013");
+  await dep("c30000000000000000000029", "c30000000000000000000030", "d40000000000000000000014");
+  await dep("c30000000000000000000035", "c30000000000000000000036", "d40000000000000000000015");
+  await dep("c30000000000000000000036", "c30000000000000000000037", "d40000000000000000000016");
+  await dep("c30000000000000000000040", "c30000000000000000000041", "d40000000000000000000017");
+  await dep("c30000000000000000000045", "c30000000000000000000046", "d40000000000000000000018");
+  await dep("c30000000000000000000052", "c30000000000000000000051", "d40000000000000000000019");
+  await dep("c30000000000000000000050", "c30000000000000000000052", "d40000000000000000000020");
+  await dep("c30000000000000000000053", "c30000000000000000000050", "d40000000000000000000021");
+  await dep("c30000000000000000000061", "c30000000000000000000061", "d40000000000000000000022");
+  await dep("c30000000000000000000063", "c30000000000000000000061", "d40000000000000000000023");
+  await dep("c30000000000000000000068", "c30000000000000000000069", "d40000000000000000000024");
+  await dep("c30000000000000000000067", "c30000000000000000000069", "d40000000000000000000025");
+  await dep("c30000000000000000000082", "c30000000000000000000083", "d40000000000000000000026");
+  await dep("c30000000000000000000078", "c30000000000000000000082", "d40000000000000000000027");
 
   console.log('Seed completed successfully!');
 }
