@@ -382,12 +382,41 @@ app.get('/api/analytics', async (req, res) => {
     const resolvedTodayCount = complaints.filter(c => c.status === 'RESOLVED' && c.resolvedAt && new Date(c.resolvedAt) >= startOfDay).length;
 
     // Dynamic Health Calculation
-    const calculateHealth = (assetList: any[], activeComps: number) => {
-      if (assetList.length === 0) return 100;
-      const avgReliability = assetList.reduce((sum, asset) => sum + (asset.reliabilityScore || 100), 0) / assetList.length;
-      const criticalCount = assetList.filter(a => a.status === 'CRITICAL' || a.reliabilityScore < 60).length;
-      const penalty = (activeComps * 2) + (criticalCount * 5);
-      return Math.max(0, Math.min(100, Math.round(avgReliability - penalty)));
+    const calculateHealth = (assetList: any[], relevantComplaints: any[]) => {
+      const openComps = relevantComplaints.filter(c => c.status === 'OPEN' || c.status === 'IN_PROGRESS');
+      const criticalAssets = assetList.filter(a => a.status === 'CRITICAL');
+      const poorRelAssets = assetList.filter(a => a.reliabilityScore < 60);
+
+      if (openComps.length === 0 && criticalAssets.length === 0 && poorRelAssets.length === 0) {
+        return 100;
+      }
+
+      let penalty = 0;
+
+      // Penalize for active complaints based on priority and ripple impact
+      openComps.forEach(c => {
+        if (c.priority === 'CRITICAL') penalty += 7.5;
+        else if (c.priority === 'HIGH') penalty += 3.5;
+        else if (c.priority === 'MEDIUM') penalty += 1.5;
+        else penalty += 0.5; // LOW
+
+        if (c.cluster && c.cluster.impactSeverityScore) {
+          penalty += (c.cluster.impactSeverityScore * 0.2);
+        }
+      });
+
+      // Penalize for critical or poor reliability assets
+      penalty += (criticalAssets.length * 2.0);
+      penalty += (poorRelAssets.length * 1.0);
+
+      // Dampen the penalty for very high complaint volumes so it reduces gradually
+      let finalPenalty = penalty;
+      if (penalty > 20) {
+        finalPenalty = 20 + (penalty - 20) * 0.5; // Slower reduction after 20%
+      }
+
+      let score = 100 - finalPenalty;
+      return Math.max(0, Math.min(100, Math.round(score)));
     };
 
     // Extract all unique categories dynamically
@@ -396,11 +425,11 @@ app.get('/api/analytics', async (req, res) => {
     const categoryHealth: Record<string, number> = {};
     allCategories.forEach(cat => {
       const catAssets = assets.filter(a => a.type === cat);
-      const catActiveComps = complaints.filter(c => c.category === cat && (c.status === 'OPEN' || c.status === 'IN_PROGRESS')).length;
-      categoryHealth[cat.toLowerCase()] = calculateHealth(catAssets, catActiveComps);
+      const catComplaints = complaints.filter(c => c.category === cat);
+      categoryHealth[cat.toLowerCase()] = calculateHealth(catAssets, catComplaints);
     });
 
-    const overallHealth = calculateHealth(assets, activeComplaintsCount);
+    const overallHealth = calculateHealth(assets, complaints);
 
     const byCategory = complaints.reduce((acc: any, c) => {
       acc[c.category] = (acc[c.category] || 0) + 1;
