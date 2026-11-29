@@ -16,62 +16,66 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-// Balanced, naturally proportioned campus topology matching the original Digital Twin layout
+// Balanced landscape campus topology matching the earlier Digital Twin proportions
 const CAMPUS_POSITIONS: Record<string, { x: number; y: number }> = {
   // North Campus
-  'Main Hostel': { x: 260, y: 95 },
-  'Sports Area': { x: 680, y: 95 },
-  'Central Canteen': { x: 1180, y: 95 },
+  'Main Hostel': { x: 210, y: 95 },
+  'Sports Area': { x: 620, y: 95 },
+  'Central Canteen': { x: 960, y: 95 },
 
   // Knowledge & Core IT Spine
-  'Computer Laboratory A': { x: 260, y: 265 },
-  'Central Library': { x: 680, y: 265 },
-  'Main Server Room': { x: 1120, y: 265 },
+  'Computer Laboratory A': { x: 210, y: 260 },
+  'Central Library': { x: 620, y: 260 },
+  'Main Server Room': { x: 960, y: 260 },
 
   // Engineering Labs
-  'CSE Lab Complex': { x: 260, y: 435 },
-  'ECE Lab Complex': { x: 680, y: 435 },
-  'Mechanical Lab': { x: 1120, y: 435 },
+  'CSE Lab Complex': { x: 210, y: 425 },
+  'ECE Lab Complex': { x: 620, y: 425 },
+  'Mechanical Lab': { x: 960, y: 425 },
 
   // Academic Blocks & Facilities
-  'Washrooms Block A': { x: 140, y: 605 },
-  'Academic Block A': { x: 430, y: 605 },
-  'Academic Block B': { x: 740, y: 605 },
-  'Academic Block C': { x: 1120, y: 605 },
+  'Washrooms Block A': { x: 130, y: 590 },
+  'Academic Block A': { x: 440, y: 590 },
+  'Academic Block B': { x: 650, y: 590 },
+  'Academic Block C': { x: 960, y: 590 },
 
   // Administration, Entry & Parking
-  'Security Office': { x: 220, y: 775 },
-  'Main Gate': { x: 500, y: 775 },
-  'Administration Block': { x: 800, y: 775 },
-  'Student Parking': { x: 1110, y: 775 },
-  'Parking Area': { x: 1370, y: 775 },
+  'Security Office': { x: 165, y: 755 },
+  'Main Gate': { x: 440, y: 755 },
+  'Administration Block': { x: 660, y: 755 },
+  'Student Parking': { x: 960, y: 755 },
+  'Parking Area': { x: 1220, y: 755 },
 };
 
-// Infrastructure & pathway relationships between campus buildings
-const CAMPUS_CONNECTIONS: Array<[string, string]> = [
-  ['Main Hostel', 'Sports Area'],
-  ['Sports Area', 'Central Canteen'],
-  ['Main Hostel', 'Computer Laboratory A'],
-  ['Sports Area', 'Central Library'],
-  ['Central Canteen', 'Main Server Room'],
-  ['Computer Laboratory A', 'Central Library'],
-  ['Central Library', 'Main Server Room'],
-  ['Computer Laboratory A', 'CSE Lab Complex'],
-  ['Central Library', 'ECE Lab Complex'],
-  ['Main Server Room', 'Mechanical Lab'],
-  ['CSE Lab Complex', 'ECE Lab Complex'],
-  ['ECE Lab Complex', 'Mechanical Lab'],
-  ['CSE Lab Complex', 'Academic Block A'],
-  ['ECE Lab Complex', 'Academic Block B'],
-  ['Mechanical Lab', 'Academic Block C'],
-  ['Washrooms Block A', 'Academic Block A'],
-  ['Academic Block A', 'Academic Block B'],
-  ['Academic Block B', 'Academic Block C'],
-  ['Academic Block B', 'Administration Block'],
-  ['Security Office', 'Main Gate'],
-  ['Main Gate', 'Administration Block'],
-  ['Administration Block', 'Student Parking'],
-  ['Student Parking', 'Parking Area'],
+// Infrastructure relationships; cross-row links route through open vertical corridors (335, 785, 1085)
+// so connection lines never cross behind health badges or building labels.
+const CAMPUS_CONNECTIONS: Array<{ from: string; to: string; corridorX?: number }> = [
+  // Horizontal row links
+  { from: 'Main Hostel', to: 'Sports Area' },
+  { from: 'Sports Area', to: 'Central Canteen' },
+  { from: 'Computer Laboratory A', to: 'Central Library' },
+  { from: 'Central Library', to: 'Main Server Room' },
+  { from: 'CSE Lab Complex', to: 'ECE Lab Complex' },
+  { from: 'ECE Lab Complex', to: 'Mechanical Lab' },
+  { from: 'Washrooms Block A', to: 'Academic Block A' },
+  { from: 'Academic Block A', to: 'Academic Block B' },
+  { from: 'Academic Block B', to: 'Academic Block C' },
+  { from: 'Security Office', to: 'Main Gate' },
+  { from: 'Main Gate', to: 'Administration Block' },
+  { from: 'Administration Block', to: 'Student Parking' },
+  { from: 'Student Parking', to: 'Parking Area' },
+
+  // Vertical / cross-tier corridor links (never touch health badges or icons)
+  { from: 'Main Hostel', to: 'Computer Laboratory A', corridorX: 332 },
+  { from: 'Computer Laboratory A', to: 'CSE Lab Complex', corridorX: 340 },
+  { from: 'CSE Lab Complex', to: 'Academic Block A', corridorX: 348 },
+  { from: 'Sports Area', to: 'Central Library', corridorX: 778 },
+  { from: 'Central Library', to: 'ECE Lab Complex', corridorX: 786 },
+  { from: 'ECE Lab Complex', to: 'Academic Block B', corridorX: 794 },
+  { from: 'Academic Block B', to: 'Administration Block', corridorX: 802 },
+  { from: 'Central Canteen', to: 'Main Server Room', corridorX: 1082 },
+  { from: 'Main Server Room', to: 'Mechanical Lab', corridorX: 1090 },
+  { from: 'Mechanical Lab', to: 'Academic Block C', corridorX: 1098 },
 ];
 
 interface PositionedLoc {
@@ -85,14 +89,14 @@ function computeNonOverlappingLayout(locs: any[]): PositionedLoc[] {
     const mapped = CAMPUS_POSITIONS[loc.name];
     return {
       ...loc,
-      renderX: mapped ? mapped.x : typeof loc.x === 'number' ? loc.x : 260 + (idx % 4) * 300,
-      renderY: mapped ? mapped.y : typeof loc.y === 'number' ? loc.y : 100 + Math.floor(idx / 4) * 170,
+      renderX: mapped ? mapped.x : typeof loc.x === 'number' ? loc.x : 210 + (idx % 4) * 280,
+      renderY: mapped ? mapped.y : typeof loc.y === 'number' ? loc.y : 95 + Math.floor(idx / 4) * 165,
     };
   });
 
-  // Safety-net separation for any additional/custom locations
-  const minDx = 230;
-  const minDy = 155;
+  // Safety-net overlap separation for any dynamic/custom locations
+  const minDx = 210;
+  const minDy = 150;
   for (let iter = 0; iter < 40; iter++) {
     let moved = false;
     for (let i = 0; i < nodes.length; i++) {
@@ -140,7 +144,7 @@ export default function DigitalTwin() {
   // Complete map bounds including health badges (above) and building labels (below) + padding
   const viewBoxBounds = useMemo(() => {
     if (positionedLocations.length === 0) {
-      return { minX: 0, minY: 0, width: 1500, height: 880 };
+      return { minX: 0, minY: 0, width: 1360, height: 870 };
     }
     let minX = Infinity;
     let maxX = -Infinity;
@@ -148,16 +152,16 @@ export default function DigitalTwin() {
     let maxY = -Infinity;
 
     for (const loc of positionedLocations) {
-      const halfLabel = Math.max(76, (loc.name?.length || 10) * 4.4 + 16);
+      const halfLabel = Math.max(68, ((loc.name?.length || 10) * 8.4 + 26) / 2);
       minX = Math.min(minX, loc.renderX - halfLabel);
       maxX = Math.max(maxX, loc.renderX + halfLabel);
-      minY = Math.min(minY, loc.renderY - 68); // includes health badge above node
-      maxY = Math.max(maxY, loc.renderY + 72); // includes label pill below node
+      minY = Math.min(minY, loc.renderY - 66); // top of health badge
+      maxY = Math.max(maxY, loc.renderY + 70); // bottom of label pill
     }
 
     const padX = 48;
     const padTop = 32;
-    const padBottom = 40;
+    const padBottom = 42;
     return {
       minX: Math.round(minX - padX),
       minY: Math.round(minY - padTop),
@@ -208,7 +212,7 @@ export default function DigitalTwin() {
         return {
           score,
           tier: 'CRITICAL' as const,
-          fill: 'rgba(239, 68, 68, 0.32)',
+          fill: 'rgba(239, 68, 68, 0.34)',
           stroke: '#ef4444',
           badgeBg: '#450a0a',
           badgeText: '#fecaca',
@@ -218,7 +222,7 @@ export default function DigitalTwin() {
         return {
           score,
           tier: 'WARNING' as const,
-          fill: 'rgba(234, 179, 8, 0.30)',
+          fill: 'rgba(234, 179, 8, 0.32)',
           stroke: '#eab308',
           badgeBg: '#3b2604',
           badgeText: '#fef08a',
@@ -227,7 +231,7 @@ export default function DigitalTwin() {
       return {
         score,
         tier: 'HEALTHY' as const,
-        fill: 'rgba(16, 185, 129, 0.28)',
+        fill: 'rgba(16, 185, 129, 0.30)',
         stroke: '#10b981',
         badgeBg: '#042f24',
         badgeText: '#a7f3d0',
@@ -298,7 +302,7 @@ export default function DigitalTwin() {
 
   const selectedVisual = selectedLoc ? getLocVisualStatus(selectedLoc) : null;
 
-  const hexR = 36;
+  const hexR = 35;
   const hexPoints = (cx: number, cy: number, r: number) => {
     const w = Math.round(r * 0.88);
     const hHalf = Math.round(r * 0.5);
@@ -310,10 +314,10 @@ export default function DigitalTwin() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
-            Campus Digital Twin Map
+            Campus Map
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Interactive infrastructure topology • Drag to pan, scroll to zoom, click any building to inspect assets &amp; health
+            Interactive Digital Twin • Drag to pan, scroll to zoom, click any building to inspect assets &amp; health
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
@@ -332,7 +336,7 @@ export default function DigitalTwin() {
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-[520px] overflow-hidden">
+      <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-[500px] overflow-hidden">
         {/* Interactive Pan/Zoom SVG Map Container */}
         <div
           onWheel={handleWheel}
@@ -404,24 +408,25 @@ export default function DigitalTwin() {
               className="w-full h-full max-w-full max-h-full p-2 sm:p-4 drop-shadow-2xl z-10"
               preserveAspectRatio="xMidYMid meet"
             >
-              {/* Connection Lines (rendered behind nodes) */}
-              <g className="fill-none stroke-linecap-round">
-                {CAMPUS_CONNECTIONS.map(([fromName, toName]) => {
-                  const a = locationByName.get(fromName);
-                  const b = locationByName.get(toName);
+              {/* Connection Lines (strictly behind nodes and routed clear of badges/labels) */}
+              <g className="fill-none stroke-linecap-round stroke-linejoin-round">
+                {CAMPUS_CONNECTIONS.map(({ from, to, corridorX }) => {
+                  const a = locationByName.get(from);
+                  const b = locationByName.get(to);
                   if (!a || !b) return null;
 
                   const isHighlighted =
                     activeHighlightName &&
-                    (activeHighlightName === fromName || activeHighlightName === toName);
+                    (activeHighlightName === from || activeHighlightName === to);
+
+                  const pathData = corridorX
+                    ? `M ${a.renderX},${a.renderY} L ${corridorX},${a.renderY} L ${corridorX},${b.renderY} L ${b.renderX},${b.renderY}`
+                    : `M ${a.renderX},${a.renderY} L ${b.renderX},${b.renderY}`;
 
                   return (
-                    <line
-                      key={`${fromName}-${toName}`}
-                      x1={a.renderX}
-                      y1={a.renderY}
-                      x2={b.renderX}
-                      y2={b.renderY}
+                    <path
+                      key={`${from}-${to}`}
+                      d={pathData}
                       stroke={isHighlighted ? '#22d3ee' : 'rgba(56, 189, 248, 0.25)'}
                       strokeWidth={isHighlighted ? 3.5 : 2.5}
                       strokeDasharray="6 6"
@@ -438,7 +443,7 @@ export default function DigitalTwin() {
                 const visual = getLocVisualStatus(loc);
                 const cx = loc.renderX;
                 const cy = loc.renderY;
-                const labelWidth = Math.max(134, (loc.name?.length || 10) * 8.4 + 26);
+                const labelWidth = Math.max(132, (loc.name?.length || 10) * 8.4 + 26);
 
                 return (
                   <g
@@ -453,7 +458,7 @@ export default function DigitalTwin() {
                       <circle
                         cx={cx}
                         cy={cy}
-                        r="50"
+                        r="48"
                         fill="rgba(239, 68, 68, 0.14)"
                         className="animate-pulse"
                       />
@@ -485,8 +490,8 @@ export default function DigitalTwin() {
                       )}
                     </foreignObject>
 
-                    {/* Health % Badge — Clearly Positioned Above Every Building Node */}
-                    <g transform={`translate(${cx}, ${cy - 53})`}>
+                    {/* Health % Badge — Clearly Above Every Building Node */}
+                    <g transform={`translate(${cx}, ${cy - 52})`}>
                       <rect
                         x="-28"
                         y="-12"
@@ -509,8 +514,8 @@ export default function DigitalTwin() {
                       </text>
                     </g>
 
-                    {/* Building Name Pill — Complete, Unclipped, Consistently Below Node */}
-                    <g transform={`translate(${cx}, ${cy + 55})`}>
+                    {/* Building Name Pill — Completely Visible Below Every Node */}
+                    <g transform={`translate(${cx}, ${cy + 54})`}>
                       <rect
                         x={-labelWidth / 2}
                         y="-13"
