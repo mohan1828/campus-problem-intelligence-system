@@ -1,6 +1,7 @@
+import './env';
+import { validateEnvironment } from './env';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import fs from 'fs';
@@ -19,8 +20,6 @@ import {
   discoverHiddenProblems,
 } from './intelligence';
 import { runSeed } from './seedCore';
-
-dotenv.config();
 
 const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
 const isValidObjectId = (id?: string | null): id is string =>
@@ -86,15 +85,15 @@ const upload = multer({
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3001;
 
-async function bootstrapDatabaseIfEmpty() {
+async function bootstrapDatabaseIfEmpty(client: PrismaClient = prisma) {
   try {
     const [userCount, locationCount] = await Promise.all([
-      prisma.user.count(),
-      prisma.location.count(),
+      client.user.count(),
+      client.location.count(),
     ]);
     if (userCount === 0 || locationCount === 0) {
       console.log('Empty database detected on startup. Running initial idempotent seed...');
-      await runSeed(prisma, { reset: false });
+      await runSeed(client, { reset: false });
     }
   } catch (err) {
     console.error('Database bootstrap check failed:', err);
@@ -111,6 +110,13 @@ app.get('/', (_req, res) => {
 });
 
 app.get('/api/health', async (_req, res) => {
+  if (!process.env.DATABASE_URL?.trim()) {
+    return res.status(503).json({
+      status: 'DEGRADED',
+      database: 'NOT_CONFIGURED',
+      error: 'DATABASE_URL environment variable is not configured.',
+    });
+  }
   try {
     await prisma.location.count();
     res.json({ status: 'OK', database: 'CONNECTED', timestamp: new Date().toISOString() });
@@ -123,6 +129,12 @@ app.get('/api/health', async (_req, res) => {
 // Authentication
 app.post('/api/login', async (req, res) => {
   try {
+    if (!process.env.DATABASE_URL?.trim()) {
+      return res.status(503).json({
+        error: 'Database is not configured on the server (missing DATABASE_URL).',
+      });
+    }
+
     const { username, password } = req.body || {};
     if (!username || !password || typeof username !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ error: 'Username and password are required.' });
@@ -888,9 +900,24 @@ app.get('/api/analytics', authenticateJWT, async (_req, res) => {
   }
 });
 
-// Start server after checking DB bootstrap
+// Start server after validating environment and checking DB connectivity + bootstrap
 async function startServer() {
-  await bootstrapDatabaseIfEmpty();
+  const envStatus = validateEnvironment();
+  if (envStatus.databaseConfigured) {
+    try {
+      await prisma.$connect();
+      console.log('[db] Connected to MongoDB Atlas via Prisma.');
+      await bootstrapDatabaseIfEmpty(prisma);
+    } catch (err) {
+      console.error(
+        '[db] Failed to connect to MongoDB Atlas:',
+        err instanceof Error ? err.message : err
+      );
+    }
+  } else {
+    console.error('[startup] Skipping DB connection & bootstrap because DATABASE_URL is missing.');
+  }
+
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });

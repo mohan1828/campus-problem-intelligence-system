@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import bcrypt from 'bcryptjs';
+import { validateEnvironment } from './env';
 import { signAuthToken, authenticateJWT, authorizeRoles } from './auth';
 import { calculateHealthWithBreakdown, discoverHiddenProblems } from './intelligence';
 import { runSeed } from './seedCore';
-import { app } from './index';
+import { app, bootstrapDatabaseIfEmpty } from './index';
 
 const HEX_24 = /^[a-fA-F0-9]{24}$/;
 
@@ -160,6 +161,15 @@ function createMockPrisma() {
 }
 
 async function runTests() {
+  console.log('0. Testing validateEnvironment & bootstrapDatabaseIfEmpty...');
+  const envCheck = validateEnvironment();
+  assert.equal(typeof envCheck.databaseConfigured, 'boolean');
+
+  const emptyDb = createMockPrisma();
+  await bootstrapDatabaseIfEmpty(emptyDb as any);
+  assert.equal(emptyDb.store.location.length, 18, 'bootstrapDatabaseIfEmpty seeds empty DB');
+  assert.ok(emptyDb.store.user.length >= 3, 'bootstrapDatabaseIfEmpty seeds users');
+
   console.log('1. Testing idempotent seedCore & data integrity...');
   const mockDb = createMockPrisma();
   await runSeed(mockDb as any, { reset: true });
@@ -310,12 +320,23 @@ async function runTests() {
   const unauthComplaints = await fetch(`${baseUrl}/api/complaints`);
   assert.equal(unauthComplaints.status, 401, 'Unauthenticated /api/complaints blocked with 401');
 
+  const prevDbUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'mongodb+srv://test:test@localhost/test';
   const badLogin = await fetch(`${baseUrl}/api/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),
   });
   assert.equal(badLogin.status, 400, 'Empty login body returns 400');
+
+  delete process.env.DATABASE_URL;
+  const unconfiguredLogin = await fetch(`${baseUrl}/api/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: 'admin123' }),
+  });
+  assert.equal(unconfiguredLogin.status, 503, 'Missing DATABASE_URL returns clear 503 instead of 500');
+  if (prevDbUrl) process.env.DATABASE_URL = prevDbUrl;
 
   // Verify student token rejected on PUT /api/complaints/:id
   const putForbidden = await fetch(`${baseUrl}/api/complaints/f60000000000000000000001`, {

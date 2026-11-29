@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "types": ["node"],
+    "typeRoots": ["./node_modules/@types", "../node_modules/@types"],
     "target": "es2022",
     "module": "node16",
     "rootDir": "./",
