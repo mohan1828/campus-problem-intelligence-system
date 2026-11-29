@@ -1,9 +1,9 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useState, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStore } from '../store/useStore';
 import {
   Building2,
-  Server,
+  ServerCrash,
   X,
   ShieldAlert,
   Cpu,
@@ -14,79 +14,60 @@ import {
   ZoomOut,
   Maximize2,
   RotateCcw,
-  BookOpen,
-  FlaskConical,
-  Home,
-  Utensils,
-  Trophy,
-  ShieldCheck,
-  Car,
-  DoorOpen,
-  Droplets,
-  Landmark,
 } from 'lucide-react';
 
-// Balanced 5-tier hierarchical campus topology (zero line intersections, generous spacing)
-const TOPOLOGY_POSITIONS: Record<string, { x: number; y: number }> = {
-  // Tier 1: Residential, Recreation & Dining
-  'Main Hostel': { x: 260, y: 130 },
-  'Sports Area': { x: 810, y: 130 },
-  'Central Canteen': { x: 1360, y: 130 },
+// Balanced, naturally proportioned campus topology matching the original Digital Twin layout
+const CAMPUS_POSITIONS: Record<string, { x: number; y: number }> = {
+  // North Campus
+  'Main Hostel': { x: 260, y: 95 },
+  'Sports Area': { x: 680, y: 95 },
+  'Central Canteen': { x: 1180, y: 95 },
 
-  // Tier 2: Knowledge & Core IT Spine
-  'Computer Laboratory A': { x: 260, y: 360 },
-  'Central Library': { x: 810, y: 360 },
-  'Main Server Room': { x: 1360, y: 360 },
+  // Knowledge & Core IT Spine
+  'Computer Laboratory A': { x: 260, y: 265 },
+  'Central Library': { x: 680, y: 265 },
+  'Main Server Room': { x: 1120, y: 265 },
 
-  // Tier 3: Engineering Lab Complex
-  'CSE Lab Complex': { x: 260, y: 590 },
-  'ECE Lab Complex': { x: 810, y: 590 },
-  'Mechanical Lab': { x: 1360, y: 590 },
+  // Engineering Labs
+  'CSE Lab Complex': { x: 260, y: 435 },
+  'ECE Lab Complex': { x: 680, y: 435 },
+  'Mechanical Lab': { x: 1120, y: 435 },
 
-  // Tier 4: Academic Blocks & Facilities
-  'Washrooms Block A': { x: 145, y: 820 },
-  'Academic Block A': { x: 485, y: 820 },
-  'Academic Block B': { x: 905, y: 820 },
-  'Academic Block C': { x: 1360, y: 820 },
+  // Academic Blocks & Facilities
+  'Washrooms Block A': { x: 140, y: 605 },
+  'Academic Block A': { x: 430, y: 605 },
+  'Academic Block B': { x: 740, y: 605 },
+  'Academic Block C': { x: 1120, y: 605 },
 
-  // Tier 5: Administration, Entry & Parking
-  'Security Office': { x: 145, y: 1050 },
-  'Main Gate': { x: 455, y: 1050 },
-  'Administration Block': { x: 810, y: 1050 },
-  'Student Parking': { x: 1165, y: 1050 },
-  'Parking Area': { x: 1475, y: 1050 },
+  // Administration, Entry & Parking
+  'Security Office': { x: 220, y: 775 },
+  'Main Gate': { x: 500, y: 775 },
+  'Administration Block': { x: 800, y: 775 },
+  'Student Parking': { x: 1110, y: 775 },
+  'Parking Area': { x: 1370, y: 775 },
 };
 
-// Planar campus infrastructure & pathway topology (zero intersecting lines)
+// Infrastructure & pathway relationships between campus buildings
 const CAMPUS_CONNECTIONS: Array<[string, string]> = [
-  // Tier 1 horizontal + vertical links to Tier 2
   ['Main Hostel', 'Sports Area'],
   ['Sports Area', 'Central Canteen'],
   ['Main Hostel', 'Computer Laboratory A'],
   ['Sports Area', 'Central Library'],
   ['Central Canteen', 'Main Server Room'],
-
-  // Tier 2 horizontal + vertical links to Tier 3
   ['Computer Laboratory A', 'Central Library'],
   ['Central Library', 'Main Server Room'],
   ['Computer Laboratory A', 'CSE Lab Complex'],
   ['Central Library', 'ECE Lab Complex'],
   ['Main Server Room', 'Mechanical Lab'],
-
-  // Tier 3 horizontal + links to Tier 4
   ['CSE Lab Complex', 'ECE Lab Complex'],
   ['ECE Lab Complex', 'Mechanical Lab'],
   ['CSE Lab Complex', 'Academic Block A'],
   ['ECE Lab Complex', 'Academic Block B'],
   ['Mechanical Lab', 'Academic Block C'],
-
-  // Tier 4 horizontal + link to Tier 5
   ['Washrooms Block A', 'Academic Block A'],
   ['Academic Block A', 'Academic Block B'],
   ['Academic Block B', 'Academic Block C'],
   ['Academic Block B', 'Administration Block'],
-
-  // Tier 5 horizontal spine
   ['Security Office', 'Main Gate'],
   ['Main Gate', 'Administration Block'],
   ['Administration Block', 'Student Parking'],
@@ -99,19 +80,19 @@ interface PositionedLoc {
   renderY: number;
 }
 
-function computeTopologyLayout(locs: any[]): PositionedLoc[] {
+function computeNonOverlappingLayout(locs: any[]): PositionedLoc[] {
   const nodes: PositionedLoc[] = locs.map((loc, idx) => {
-    const mapped = TOPOLOGY_POSITIONS[loc.name];
+    const mapped = CAMPUS_POSITIONS[loc.name];
     return {
       ...loc,
-      renderX: mapped ? mapped.x : typeof loc.x === 'number' ? loc.x : 260 + (idx % 4) * 360,
-      renderY: mapped ? mapped.y : typeof loc.y === 'number' ? loc.y : 140 + Math.floor(idx / 4) * 230,
+      renderX: mapped ? mapped.x : typeof loc.x === 'number' ? loc.x : 260 + (idx % 4) * 300,
+      renderY: mapped ? mapped.y : typeof loc.y === 'number' ? loc.y : 100 + Math.floor(idx / 4) * 170,
     };
   });
 
-  // Safety-net collision separation for any dynamic or custom locations
-  const minDx = 270;
-  const minDy = 205;
+  // Safety-net separation for any additional/custom locations
+  const minDx = 230;
+  const minDy = 155;
   for (let iter = 0; iter < 40; iter++) {
     let moved = false;
     for (let i = 0; i < nodes.length; i++) {
@@ -140,62 +121,26 @@ function computeTopologyLayout(locs: any[]): PositionedLoc[] {
   return nodes;
 }
 
-function getBuildingIcon(loc: any) {
-  const name = (loc.name || '').toLowerCase();
-  const type = (loc.type || '').toUpperCase();
-  const props = { size: 36, strokeWidth: 2, className: 'text-white drop-shadow-md' };
-
-  if (type === 'SERVER_ROOM' || name.includes('server')) return <Server {...props} />;
-  if (name.includes('library')) return <BookOpen {...props} />;
-  if (name.includes('hostel')) return <Home {...props} />;
-  if (name.includes('canteen')) return <Utensils {...props} />;
-  if (name.includes('sports')) return <Trophy {...props} />;
-  if (name.includes('security')) return <ShieldCheck {...props} />;
-  if (name.includes('gate')) return <DoorOpen {...props} />;
-  if (name.includes('parking')) return <Car {...props} />;
-  if (name.includes('washroom')) return <Droplets {...props} />;
-  if (name.includes('admin')) return <Landmark {...props} />;
-  if (type === 'LAB' || name.includes('lab')) return <FlaskConical {...props} />;
-  return <Building2 {...props} />;
-}
-
 export default function DigitalTwin() {
   const { locations, complaints } = useStore();
   const [selectedLoc, setSelectedLoc] = useState<any>(null);
   const [hoveredLocId, setHoveredLocId] = useState<string | null>(null);
 
-  // Pan & Zoom state
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [containerSize, setContainerSize] = useState({ width: 1200, height: 700 });
+  // Zoom & Pan state
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const updateSize = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setContainerSize({ width: rect.width, height: rect.height });
-      }
-    };
-    updateSize();
-    const observer = new ResizeObserver(updateSize);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   const positionedLocations = useMemo(
-    () => computeTopologyLayout(locations),
+    () => computeNonOverlappingLayout(locations),
     [locations]
   );
 
-  // Tight balanced SVG viewBox around the actual topology so it fills the container edge-to-edge
+  // Complete map bounds including health badges (above) and building labels (below) + padding
   const viewBoxBounds = useMemo(() => {
     if (positionedLocations.length === 0) {
-      return { minX: 0, minY: 0, width: 1620, height: 1180 };
+      return { minX: 0, minY: 0, width: 1500, height: 880 };
     }
     let minX = Infinity;
     let maxX = -Infinity;
@@ -203,20 +148,21 @@ export default function DigitalTwin() {
     let maxY = -Infinity;
 
     for (const loc of positionedLocations) {
-      const halfLabel = Math.max(85, loc.name.length * 5.2 + 20);
+      const halfLabel = Math.max(76, (loc.name?.length || 10) * 4.4 + 16);
       minX = Math.min(minX, loc.renderX - halfLabel);
       maxX = Math.max(maxX, loc.renderX + halfLabel);
-      minY = Math.min(minY, loc.renderY - 102); // top of health badge
-      maxY = Math.max(maxY, loc.renderY + 110); // bottom of name pill
+      minY = Math.min(minY, loc.renderY - 68); // includes health badge above node
+      maxY = Math.max(maxY, loc.renderY + 72); // includes label pill below node
     }
 
-    const padX = 50;
-    const padY = 36;
+    const padX = 48;
+    const padTop = 32;
+    const padBottom = 40;
     return {
       minX: Math.round(minX - padX),
-      minY: Math.round(minY - padY),
+      minY: Math.round(minY - padTop),
       width: Math.round(maxX - minX + padX * 2),
-      height: Math.round(maxY - minY + padY * 2),
+      height: Math.round(maxY - minY + padTop + padBottom),
     };
   }, [positionedLocations]);
 
@@ -248,7 +194,6 @@ export default function DigitalTwin() {
     [complaints]
   );
 
-  // Strict status colors per health thresholds: Green (90-100%), Yellow (60-89%), Red (<60%)
   const getLocVisualStatus = useCallback(
     (loc: any) => {
       const score = computeLocationScore(loc);
@@ -259,44 +204,33 @@ export default function DigitalTwin() {
         (a: any) => a.status === 'CRITICAL' || a.reliabilityScore < 60
       );
 
-      let tier: 'HEALTHY' | 'WARNING' | 'CRITICAL' = 'HEALTHY';
       if (score < 60 || active.some((c) => c.priority === 'CRITICAL') || hasCriticalAsset) {
-        tier = score < 60 ? 'CRITICAL' : score < 90 ? 'WARNING' : 'CRITICAL';
-      } else if (score < 90 || active.length > 0) {
-        tier = 'WARNING';
-      }
-
-      // Badge & ring strictly match percentage bands (90-100 Green, 60-89 Yellow, <60 Red)
-      if (score < 60) {
         return {
           score,
           tier: 'CRITICAL' as const,
-          fill: 'rgba(239, 68, 68, 0.28)',
+          fill: 'rgba(239, 68, 68, 0.32)',
           stroke: '#ef4444',
           badgeBg: '#450a0a',
           badgeText: '#fecaca',
-          glow: 'rgba(239, 68, 68, 0.45)',
         };
       }
-      if (score < 90 || tier === 'WARNING') {
+      if (score < 90 || active.length > 0 || (loc.assets || []).some((a: any) => a.status === 'WARNING')) {
         return {
           score,
-          tier: score < 60 ? ('CRITICAL' as const) : ('WARNING' as const),
-          fill: 'rgba(234, 179, 8, 0.25)',
+          tier: 'WARNING' as const,
+          fill: 'rgba(234, 179, 8, 0.30)',
           stroke: '#eab308',
           badgeBg: '#3b2604',
           badgeText: '#fef08a',
-          glow: 'rgba(234, 179, 8, 0.4)',
         };
       }
       return {
         score,
         tier: 'HEALTHY' as const,
-        fill: 'rgba(16, 185, 129, 0.24)',
+        fill: 'rgba(16, 185, 129, 0.28)',
         stroke: '#10b981',
         badgeBg: '#042f24',
         badgeText: '#a7f3d0',
-        glow: 'rgba(16, 185, 129, 0.35)',
       };
     },
     [computeLocationScore, complaints]
@@ -316,7 +250,7 @@ export default function DigitalTwin() {
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
     const delta = e.deltaY < 0 ? 0.14 : -0.14;
-    setZoom((z) => Math.min(2.6, Math.max(0.6, Number((z + delta).toFixed(2)))));
+    setZoom((z) => Math.min(2.6, Math.max(0.65, Number((z + delta).toFixed(2)))));
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -340,13 +274,13 @@ export default function DigitalTwin() {
   };
 
   const fitToScreen = useCallback(() => {
-    setPan({ x: 0, y: 0 });
     setZoom(1);
+    setPan({ x: 0, y: 0 });
   }, []);
 
   const resetView = useCallback(() => {
-    setPan({ x: 0, y: 0 });
     setZoom(1);
+    setPan({ x: 0, y: 0 });
   }, []);
 
   const activeHighlightName =
@@ -364,66 +298,58 @@ export default function DigitalTwin() {
 
   const selectedVisual = selectedLoc ? getLocVisualStatus(selectedLoc) : null;
 
-  // Responsive node geometry on narrower viewports
-  const isCompactScreen = containerSize.width < 640;
-  const hexR = isCompactScreen ? 46 : 54;
+  const hexR = 36;
   const hexPoints = (cx: number, cy: number, r: number) => {
-    const w = Math.round(r * 0.866);
+    const w = Math.round(r * 0.88);
     const hHalf = Math.round(r * 0.5);
     return `${cx},${cy - r} ${cx + w},${cy - hHalf} ${cx + w},${cy + hHalf} ${cx},${cy + r} ${cx - w},${cy + hHalf} ${cx - w},${cy - hHalf}`;
   };
 
   return (
     <div className="h-full flex flex-col space-y-4">
-      {/* Header & Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-4 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
             Campus Digital Twin Map
           </h2>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Interactive campus infrastructure topology • Drag to pan, scroll to zoom, click any building to inspect
+          <p className="text-xs text-muted-foreground mt-1">
+            Interactive infrastructure topology • Drag to pan, scroll to zoom, click any building to inspect assets &amp; health
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-3 sm:gap-5 text-xs sm:text-sm bg-card/70 border border-white/10 px-4 py-2 rounded-2xl">
+        <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981]" />
-            <span className="font-medium text-emerald-300">Healthy (90–100%)</span>
+            <div className="w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_10px_#10b981]" />
+            <span>Healthy</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-yellow-500 shadow-[0_0_10px_#eab308]" />
-            <span className="font-medium text-yellow-300">Warning (60–89%)</span>
+            <div className="w-3 h-3 rounded-full bg-yellow-500 shadow-[0_0_10px_#eab308]" />
+            <span>Warning</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-red-500 shadow-[0_0_10px_#ef4444]" />
-            <span className="font-medium text-red-300">Critical (&lt;60%)</span>
+            <div className="w-3 h-3 rounded-full bg-red-500 shadow-[0_0_10px_#ef4444]" />
+            <span>Critical</span>
           </div>
         </div>
       </div>
 
-      {/* Main Map + Optional Side Inspection Panel */}
-      <div className="flex-1 flex flex-col lg:flex-row gap-5 min-h-[560px] overflow-hidden">
-        {/* Interactive Pan/Zoom Topology Canvas */}
+      <div className="flex-1 flex flex-col lg:flex-row gap-6 min-h-[520px] overflow-hidden">
+        {/* Interactive Pan/Zoom SVG Map Container */}
         <div
-          ref={containerRef}
           onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={stopPan}
           onPointerCancel={stopPan}
-          className={`flex-1 bg-[#060b16] border border-cyan-500/20 rounded-3xl shadow-2xl relative overflow-hidden flex items-center justify-center select-none touch-none ${
+          className={`flex-1 bg-[#070b14] border border-white/10 rounded-3xl shadow-2xl relative overflow-hidden flex items-center justify-center select-none touch-none ${
             isPanning ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
-          {/* Subtle architectural blueprint grid & ambient glow */}
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(6,182,212,0.08)_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.06),transparent_60%)] pointer-events-none" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(34,211,238,0.06)_1px,transparent_1px)] bg-[size:36px_36px] pointer-events-none" />
 
-          {/* Floating Zoom & Fit Controls */}
+          {/* Map Zoom/Pan Controls */}
           <div
             data-controls="true"
-            className="absolute top-4 left-4 z-20 flex flex-col gap-1.5 bg-slate-900/95 backdrop-blur-md border border-white/15 rounded-2xl p-2 shadow-2xl"
+            className="absolute top-4 left-4 z-20 flex flex-col gap-1.5 bg-slate-900/90 backdrop-blur-md border border-white/15 rounded-2xl p-2 shadow-xl"
           >
             <button
               type="button"
@@ -436,14 +362,13 @@ export default function DigitalTwin() {
             </button>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(2))))}
+              onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.2).toFixed(2))))}
               className="p-2 hover:bg-white/10 rounded-xl text-white transition-colors"
               title="Zoom Out"
               aria-label="Zoom Out"
             >
               <ZoomOut size={18} />
             </button>
-            <div className="h-[1px] bg-white/10 my-0.5" />
             <button
               type="button"
               onClick={fitToScreen}
@@ -456,27 +381,15 @@ export default function DigitalTwin() {
             <button
               type="button"
               onClick={resetView}
-              className="p-2 hover:bg-white/10 rounded-xl text-white/80 transition-colors"
-              title="Reset View"
-              aria-label="Reset View"
+              className="p-2 hover:bg-white/10 rounded-xl text-white transition-colors"
+              title="Reset Pan & Zoom"
+              aria-label="Reset Pan & Zoom"
             >
               <RotateCcw size={18} />
             </button>
-            <span className="text-[11px] font-mono font-bold text-center text-cyan-300 pt-1 border-t border-white/10">
+            <span className="text-[10px] font-mono font-bold text-center text-cyan-300 pt-1 border-t border-white/10">
               {Math.round(zoom * 100)}%
             </span>
-          </div>
-
-          {/* Topology Counter Pill */}
-          <div
-            data-controls="true"
-            className="hidden sm:flex absolute bottom-4 left-4 z-20 items-center gap-3 bg-slate-900/90 backdrop-blur-md border border-white/10 rounded-xl px-3.5 py-2 text-xs text-slate-300"
-          >
-            <span className="font-semibold text-cyan-400">
-              {positionedLocations.length} Campus Locations
-            </span>
-            <span className="text-white/20">•</span>
-            <span>{CAMPUS_CONNECTIONS.length} Infrastructure Links</span>
           </div>
 
           <div
@@ -491,18 +404,8 @@ export default function DigitalTwin() {
               className="w-full h-full max-w-full max-h-full p-2 sm:p-4 drop-shadow-2xl z-10"
               preserveAspectRatio="xMidYMid meet"
             >
-              <defs>
-                <filter id="node-glow" x="-30%" y="-30%" width="160%" height="160%">
-                  <feGaussianBlur stdDeviation="5" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-
-              {/* Infrastructure Connection Lines */}
-              <g>
+              {/* Connection Lines (rendered behind nodes) */}
+              <g className="fill-none stroke-linecap-round">
                 {CAMPUS_CONNECTIONS.map(([fromName, toName]) => {
                   const a = locationByName.get(fromName);
                   const b = locationByName.get(toName);
@@ -519,11 +422,10 @@ export default function DigitalTwin() {
                       y1={a.renderY}
                       x2={b.renderX}
                       y2={b.renderY}
-                      stroke={isHighlighted ? '#22d3ee' : 'rgba(56, 189, 248, 0.34)'}
-                      strokeWidth={isHighlighted ? 4 : 2.75}
-                      strokeDasharray={isHighlighted ? '10 6' : '8 7'}
-                      strokeLinecap="round"
-                      className="transition-all duration-200"
+                      stroke={isHighlighted ? '#22d3ee' : 'rgba(56, 189, 248, 0.25)'}
+                      strokeWidth={isHighlighted ? 3.5 : 2.5}
+                      strokeDasharray="6 6"
+                      className="transition-colors duration-200"
                     />
                   );
                 })}
@@ -536,7 +438,7 @@ export default function DigitalTwin() {
                 const visual = getLocVisualStatus(loc);
                 const cx = loc.renderX;
                 const cy = loc.renderY;
-                const labelWidth = Math.max(150, loc.name.length * 10 + 30);
+                const labelWidth = Math.max(134, (loc.name?.length || 10) * 8.4 + 26);
 
                 return (
                   <g
@@ -545,100 +447,87 @@ export default function DigitalTwin() {
                     onClick={() => setSelectedLoc(loc)}
                     onMouseEnter={() => setHoveredLocId(loc.id)}
                     onMouseLeave={() => setHoveredLocId(null)}
-                    className="cursor-pointer"
+                    className="cursor-pointer transition-all hover:brightness-125"
                   >
-                    {/* Pulse aura for critical nodes */}
                     {visual.tier === 'CRITICAL' && (
                       <circle
                         cx={cx}
                         cy={cy}
-                        r={hexR + 18}
-                        fill="rgba(239, 68, 68, 0.16)"
+                        r="50"
+                        fill="rgba(239, 68, 68, 0.14)"
                         className="animate-pulse"
                       />
                     )}
 
-                    {/* Outer highlight ring when selected or hovered */}
                     {(isSelected || isHovered) && (
                       <polygon
-                        points={hexPoints(cx, cy, hexR + 8)}
+                        points={hexPoints(cx, cy, hexR + 6)}
                         fill="none"
                         stroke={isSelected ? '#ffffff' : '#22d3ee'}
-                        strokeWidth={2}
-                        strokeDasharray="5 4"
-                        opacity={0.85}
+                        strokeWidth={1.8}
+                        strokeDasharray="4 4"
                       />
                     )}
 
-                    {/* Main Hexagonal Building Node */}
                     <polygon
                       points={hexPoints(cx, cy, hexR)}
                       fill={visual.fill}
                       stroke={isSelected ? '#ffffff' : visual.stroke}
-                      strokeWidth={isSelected ? 4 : 3}
-                      filter={isSelected || visual.tier === 'CRITICAL' ? 'url(#node-glow)' : undefined}
+                      strokeWidth={isSelected ? 3.5 : 2.5}
+                      style={{ color: visual.stroke }}
                     />
 
-                    {/* Inner subtle backing circle for crisp icon legibility */}
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r={Math.round(hexR * 0.56)}
-                      fill="rgba(6, 11, 22, 0.55)"
-                    />
-
-                    {/* Sharp Building Icon */}
-                    <foreignObject x={cx - 18} y={cy - 18} width="36" height="36">
-                      <div className="w-full h-full flex items-center justify-center">
-                        {getBuildingIcon(loc)}
-                      </div>
+                    <foreignObject x={cx - 12} y={cy - 12} width="24" height="24">
+                      {loc.type === 'SERVER_ROOM' ? (
+                        <ServerCrash size={24} className="text-white" />
+                      ) : (
+                        <Building2 size={24} className="text-white" />
+                      )}
                     </foreignObject>
 
-                    {/* Health Percentage Badge — Consistently ABOVE Building Node */}
-                    <g transform={`translate(${cx}, ${cy - hexR - 20})`}>
+                    {/* Health % Badge — Clearly Positioned Above Every Building Node */}
+                    <g transform={`translate(${cx}, ${cy - 53})`}>
                       <rect
-                        x="-38"
-                        y="-15"
-                        width="76"
-                        height="30"
-                        rx="15"
+                        x="-28"
+                        y="-12"
+                        width="56"
+                        height="24"
+                        rx="12"
                         fill={visual.badgeBg}
                         stroke={visual.stroke}
-                        strokeWidth="2.2"
+                        strokeWidth="1.8"
                       />
                       <text
                         x="0"
-                        y="5"
+                        y="4.5"
                         textAnchor="middle"
                         fill={visual.badgeText}
-                        fontSize="15"
+                        fontSize="12"
                         fontWeight="800"
-                        style={{ letterSpacing: '0.02em' }}
                       >
                         {visual.score}%
                       </text>
                     </g>
 
-                    {/* Building Name Label — Consistently BELOW Building Node */}
-                    <g transform={`translate(${cx}, ${cy + hexR + 24})`}>
+                    {/* Building Name Pill — Complete, Unclipped, Consistently Below Node */}
+                    <g transform={`translate(${cx}, ${cy + 55})`}>
                       <rect
                         x={-labelWidth / 2}
-                        y="-16"
+                        y="-13"
                         width={labelWidth}
-                        height="32"
-                        rx="10"
-                        fill="rgba(8, 13, 26, 0.94)"
-                        stroke={isSelected ? '#22d3ee' : 'rgba(148, 163, 184, 0.28)'}
-                        strokeWidth={isSelected ? 1.8 : 1.2}
+                        height="26"
+                        rx="8"
+                        fill="rgba(10, 15, 28, 0.94)"
+                        stroke={isSelected ? '#22d3ee' : 'rgba(255,255,255,0.16)'}
+                        strokeWidth={isSelected ? 1.5 : 1}
                       />
                       <text
                         x="0"
-                        y="5"
+                        y="4.5"
                         textAnchor="middle"
-                        fill="#f8fafc"
-                        fontSize="16"
+                        fill="#f1f5f9"
+                        fontSize="13"
                         fontWeight="700"
-                        style={{ letterSpacing: '0.01em' }}
                       >
                         {loc.name}
                       </text>
@@ -661,9 +550,9 @@ export default function DigitalTwin() {
             >
               <div
                 className={`p-6 border-b border-white/10 ${
-                  selectedVisual.score < 60
+                  selectedVisual.tier === 'CRITICAL'
                     ? 'bg-red-500/20'
-                    : selectedVisual.score < 90
+                    : selectedVisual.tier === 'WARNING'
                     ? 'bg-yellow-500/20'
                     : 'bg-emerald-500/20'
                 }`}
@@ -687,7 +576,7 @@ export default function DigitalTwin() {
                   <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider">
                     <Activity size={16} /> Status: {selectedVisual.tier}
                   </div>
-                  <span className="text-sm font-black px-3 py-1 rounded-lg bg-black/40 border border-white/10">
+                  <span className="text-sm font-black px-2.5 py-0.5 rounded-lg bg-black/30">
                     {selectedVisual.score}% Health
                   </span>
                 </div>
