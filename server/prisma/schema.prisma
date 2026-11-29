@@ -20,15 +20,16 @@ model User {
 }
 
 model Location {
-  id       String     @id @default(auto()) @map("_id") @db.ObjectId // e.g. BLOCK_A, DEPT_CSE, LAB_204
-  name     String
-  type     String     // BLOCK, DEPARTMENT, LAB, CLASSROOM
-  parentId String?    @db.ObjectId
-  parent   Location?  @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  children Location[] @relation("LocationHierarchy")
-  assets   Asset[]
-  x        Float?     // Coordinates for Digital Twin Map
-  y        Float?
+  id         String      @id @default(auto()) @map("_id") @db.ObjectId // e.g. BLOCK_A, DEPT_CSE, LAB_204
+  name       String
+  type       String      // BLOCK, DEPARTMENT, LAB, CLASSROOM
+  parentId   String?     @db.ObjectId
+  parent     Location?   @relation("LocationHierarchy", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  children   Location[]  @relation("LocationHierarchy")
+  assets     Asset[]
+  complaints Complaint[]
+  x          Float?      // Coordinates for Digital Twin Map
+  y          Float?
 }
 
 model Asset {
@@ -71,6 +72,8 @@ model Complaint {
   imageUrl      String?
   userId        String          @db.ObjectId
   user          User            @relation(fields: [userId], references: [id])
+  locationId    String?         @db.ObjectId
+  location      Location?       @relation(fields: [locationId], references: [id])
   assetId       String?         @db.ObjectId
   asset         Asset?          @relation(fields: [assetId], references: [id])
   clusterId     String?         @db.ObjectId
@@ -80,6 +83,7 @@ model Complaint {
   resolutionNote String?
   resolutionImageUrl String?
   checklist     String?
+  sopNotes      String?
   escalationLevel String @default("NONE") // NONE, DEPT_ADMIN, HEAD, PRINCIPAL
 }
 

@@ -6,31 +6,69 @@ import bcrypt from 'bcryptjs';
 import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
+import {
+  AuthenticatedRequest,
+  authenticateJWT,
+  authorizeRoles,
+  findUserForLogin,
+  signAuthToken,
+} from './auth';
+import {
+  analyzeAssetDependencyImpact,
+  calculateHealthWithBreakdown,
+  discoverHiddenProblems,
+} from './intelligence';
+import { runSeed } from './seedCore';
 
 dotenv.config();
 
+const OBJECT_ID_REGEX = /^[a-fA-F0-9]{24}$/;
+const isValidObjectId = (id?: string | null): id is string =>
+  Boolean(id && OBJECT_ID_REGEX.test(id));
+
 const app = express();
-app.use(cors());
-app.use(express.json());
+
+const allowedOrigins = new Set(
+  [
+    'http://localhost:5173',
+    'http://localhost:4173',
+    'http://localhost:3000',
+    'https://campus-problem-intelligence-system.vercel.app',
+    ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',').map((s) => s.trim()) : []),
+  ].filter(Boolean)
+);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.has(origin) || /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, true);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-user-id', 'x-user-role'],
+  })
+);
+app.use(express.json({ limit: '10mb' }));
 
 const uploadDir = path.join(process.cwd(), 'uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
-
 app.use('/uploads', express.static(uploadDir));
 
 const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadDir);
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+  destination: (_req, _file, cb) => cb(null, uploadDir),
+  filename: (_req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
     cb(null, uniqueSuffix + '-' + file.originalname.replace(/[^a-zA-Z0-9.]/g, ''));
-  }
+  },
 });
 
-const fileFilter = (req: any, file: any, cb: any) => {
+const fileFilter = (_req: any, file: any, cb: any) => {
   const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
@@ -39,23 +77,125 @@ const fileFilter = (req: any, file: any, cb: any) => {
   }
 };
 
-const upload = multer({ 
-  storage: storage,
+const upload = multer({
+  storage,
   limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: fileFilter
+  fileFilter,
 });
 
 const prisma = new PrismaClient();
 const PORT = process.env.PORT || 3001;
 
-app.get('/', (req, res) => {
-  res.send('Campus Intelligence API is running successfully!');
+async function bootstrapDatabaseIfEmpty() {
+  try {
+    const [userCount, locationCount] = await Promise.all([
+      prisma.user.count(),
+      prisma.location.count(),
+    ]);
+    if (userCount === 0 || locationCount === 0) {
+      console.log('Empty database detected on startup. Running initial idempotent seed...');
+      await runSeed(prisma, { reset: false });
+    }
+  } catch (err) {
+    console.error('Database bootstrap check failed:', err);
+  }
+}
+
+// Health check & root
+app.get('/', (_req, res) => {
+  res.json({
+    service: 'Campus Problem Intelligence API',
+    status: 'OK',
+    timestamp: new Date().toISOString(),
+  });
 });
 
-// Users
-app.get('/api/users', async (req, res) => {
+app.get('/api/health', async (_req, res) => {
   try {
-    const users = await prisma.user.findMany();
+    await prisma.location.count();
+    res.json({ status: 'OK', database: 'CONNECTED', timestamp: new Date().toISOString() });
+  } catch (error) {
+    console.error('Health check DB error:', error);
+    res.status(503).json({ status: 'DEGRADED', database: 'DISCONNECTED' });
+  }
+});
+
+// Authentication
+app.post('/api/login', async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    if (!username || !password || typeof username !== 'string' || typeof password !== 'string') {
+      return res.status(400).json({ error: 'Username and password are required.' });
+    }
+
+    const user = await findUserForLogin(prisma, username);
+    if (!user || !user.password) {
+      return res.status(401).json({ error: 'Invalid credentials.' });
+    }
+
+    const isValid = await bcrypt.compare(password, user.password);
+    if (!isValid) {
+      return res.status(401).json({ error: 'Invalid credentials.' });
+    }
+
+    const { password: _, ...userWithoutPassword } = user;
+    const token = signAuthToken(userWithoutPassword);
+
+    res.json({
+      token,
+      user: userWithoutPassword,
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Authentication service failed. Please try again.' });
+  }
+});
+
+app.get('/api/auth/me', authenticateJWT, async (req: AuthenticatedRequest, res) => {
+  try {
+    if (!req.user?.id || !isValidObjectId(req.user.id)) {
+      return res.status(401).json({ error: 'Invalid session.' });
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        registerNumber: true,
+        year: true,
+        role: true,
+        department: true,
+      },
+    });
+    if (!user) {
+      return res.status(404).json({ error: 'User account not found.' });
+    }
+    res.json({ user });
+  } catch (error) {
+    console.error('Auth me error:', error);
+    res.status(500).json({ error: 'Failed to verify session.' });
+  }
+});
+
+app.post('/api/logout', (_req, res) => {
+  res.json({ message: 'Logged out successfully.' });
+});
+
+// Users (Admin only, never expose password hashes)
+app.get('/api/users', authenticateJWT, authorizeRoles('ADMIN'), async (_req, res) => {
+  try {
+    const users = await prisma.user.findMany({
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        registerNumber: true,
+        year: true,
+        role: true,
+        department: true,
+      },
+    });
     res.json(users);
   } catch (error) {
     console.error('Error fetching users:', error);
@@ -63,112 +203,172 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
-app.post('/api/login', async (req, res) => {
+// Locations & Assets
+app.get('/api/locations', authenticateJWT, async (_req, res) => {
   try {
-    const { username, password } = req.body;
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { email: username },
-          { email: `${username}@campus.com` },
-          { registerNumber: username },
-          { name: username }
-        ]
-      }
+    const locs = await prisma.location.findMany({
+      include: { assets: true },
+      orderBy: { name: 'asc' },
     });
-
-    if (!user || !user.password) {
-      return res.status(401).json({ error: 'Invalid credentials' });
-    }
-
-    const isValid = await bcrypt.compare(password, user.password);
-    if (!isValid) {
-      return res.status(401).json({ error: 'Invalid credentials' });
-    }
-
-    const { password: _, ...userWithoutPassword } = user;
-    res.json(userWithoutPassword);
+    res.json(locs);
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({ error: 'Login failed' });
+    console.error('Error fetching locations:', error);
+    res.status(500).json({ error: 'Failed to fetch locations' });
   }
 });
 
-// Assets & Locations
-app.get('/api/locations', async (req, res) => {
-  const locs = await prisma.location.findMany({ include: { assets: true } });
-  res.json(locs);
-});
+app.get('/api/assets', authenticateJWT, async (req, res) => {
+  try {
+    const { locationId, category } = req.query;
+    const where: any = {};
+    if (typeof locationId === 'string' && isValidObjectId(locationId)) {
+      where.locationId = locationId;
+    }
+    if (typeof category === 'string' && category.trim()) {
+      where.type = category.trim().toUpperCase();
+    }
 
-app.get('/api/assets', async (req, res) => {
-  const assets = await prisma.asset.findMany({ include: { location: true } });
-  res.json(assets);
+    const assets = await prisma.asset.findMany({
+      where,
+      include: { location: true },
+      orderBy: { name: 'asc' },
+    });
+    res.json(assets);
+  } catch (error) {
+    console.error('Error fetching assets:', error);
+    res.status(500).json({ error: 'Failed to fetch assets' });
+  }
 });
 
 // Complaints
-app.get('/api/complaints', async (req, res) => {
-  const userReq = (req as any).user;
-  const whereClause = userReq?.role === 'STUDENT' ? { userId: userReq.id } : {};
+app.get('/api/complaints', authenticateJWT, async (req: AuthenticatedRequest, res) => {
+  try {
+    const userReq = req.user;
+    const whereClause = userReq?.role === 'STUDENT' ? { userId: userReq.id } : {};
 
-  const complaints = await prisma.complaint.findMany({
-    where: whereClause,
-    include: { user: { select: { id: true, role: true, department: true, registerNumber: true, year: true, name: true } }, asset: { include: { location: true } }, cluster: true },
-    orderBy: { createdAt: 'desc' }
-  });
-  res.json(complaints);
-});
-
-app.get('/api/complaints/:id', async (req, res) => {
-  const complaint = await prisma.complaint.findUnique({
-    where: { id: req.params.id },
-    include: { user: { select: { id: true, role: true, department: true, registerNumber: true, year: true, name: true } }, asset: { include: { location: true, dependentOn: { include: { dependentOnAsset: true } } } }, cluster: true },
-  });
-  res.json(complaint);
-});
-
-app.post('/api/complaints/analyze', async (req, res) => {
-  const { text } = req.body;
-  if (!text) return res.json({ assets: [], category: null, similar: [] });
-  
-  const t = text.toLowerCase();
-  let category = 'INFRASTRUCTURE';
-  if (t.includes('wifi') || t.includes('network') || t.includes('internet') || t.includes('printer') || t.includes('biometric')) category = 'NETWORK';
-  if (t.includes('power') || t.includes('electricity') || t.includes('fan') || t.includes('generator')) category = 'ELECTRICAL';
-  if (t.includes('water') || t.includes('cooler') || t.includes('purifier')) category = 'WATER_SUPPLY';
-  if (t.includes('leak') || t.includes('pipe') || t.includes('washroom') || t.includes('flush')) category = 'PLUMBING';
-  if (t.includes('projector') || t.includes('board') || t.includes('audio')) category = 'AUDIO_VISUAL';
-  if (t.includes('cctv') || t.includes('camera') || t.includes('access')) category = 'SECURITY';
-  if (t.includes('computer') || t.includes('lab eq')) category = 'LABORATORY';
-
-  // Find assets
-  const assets = await prisma.asset.findMany({ include: { dependentOn: { include: { dependentOnAsset: true } } } });
-  const matchedAssets = assets.filter(a => t.includes(a.type.toLowerCase()) || t.includes(a.name.toLowerCase())).slice(0, 3);
-
-  // Similar complaints
-  const similar = await prisma.complaint.findMany({
-    where: { category },
-    take: 3
-  });
-
-  let potentialRootCause = null;
-  if (matchedAssets.length > 0) {
-    const rootDep = matchedAssets[0].dependentOn?.[0]?.dependentOnAsset;
-    if (rootDep) {
-      potentialRootCause = `${rootDep.name} Failure`;
-    } else {
-      potentialRootCause = `${matchedAssets[0].name} Maintenance Required`;
-    }
+    const complaints = await prisma.complaint.findMany({
+      where: whereClause,
+      include: {
+        user: { select: { id: true, role: true, department: true, registerNumber: true, year: true, name: true } },
+        location: true,
+        asset: { include: { location: true } },
+        cluster: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(complaints);
+  } catch (error) {
+    console.error('Error fetching complaints:', error);
+    res.status(500).json({ error: 'Failed to fetch complaints' });
   }
-
-  res.json({
-    category,
-    assets: matchedAssets,
-    similar,
-    potentialRootCause
-  });
 });
 
-app.post('/api/complaints', (req, res) => {
+app.get('/api/complaints/:id', authenticateJWT, async (req: AuthenticatedRequest, res) => {
+  try {
+    const id = String(req.params.id || '');
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Invalid complaint ID.' });
+    }
+    const complaint = await prisma.complaint.findUnique({
+      where: { id },
+      include: {
+        user: { select: { id: true, role: true, department: true, registerNumber: true, year: true, name: true } },
+        location: true,
+        asset: { include: { location: true, dependentOn: { include: { dependentOnAsset: true } } } },
+        cluster: true,
+      },
+    });
+    if (!complaint) {
+      return res.status(404).json({ error: 'Complaint not found.' });
+    }
+    if (req.user?.role === 'STUDENT' && complaint.userId !== req.user.id) {
+      return res.status(403).json({ error: 'Access denied.' });
+    }
+    res.json(complaint);
+  } catch (error) {
+    console.error('Error fetching complaint:', error);
+    res.status(500).json({ error: 'Failed to fetch complaint' });
+  }
+});
+
+app.post('/api/complaints/analyze', authenticateJWT, async (req, res) => {
+  try {
+    const { text, locationId } = req.body || {};
+    if (!text || typeof text !== 'string') {
+      return res.json({ assets: [], category: null, similar: [], potentialRootCause: null });
+    }
+
+    const t = text.toLowerCase();
+    let category = 'INFRASTRUCTURE';
+    if (t.includes('wifi') || t.includes('wi-fi') || t.includes('network') || t.includes('internet') || t.includes('printer') || t.includes('router') || t.includes('switch')) {
+      category = 'NETWORK';
+    } else if (t.includes('power') || t.includes('electricity') || t.includes('fan') || t.includes('light') || t.includes('ups') || t.includes('generator')) {
+      category = 'ELECTRICAL';
+    } else if (t.includes('water') || t.includes('cooler') || t.includes('purifier') || t.includes('drinking')) {
+      category = 'WATER_SUPPLY';
+    } else if (t.includes('leak') || t.includes('pipe') || t.includes('washroom') || t.includes('flush') || t.includes('tap') || t.includes('basin') || t.includes('drain')) {
+      category = 'PLUMBING';
+    } else if (t.includes('projector') || t.includes('board') || t.includes('audio') || t.includes('speaker') || t.includes('hdmi')) {
+      category = 'AUDIO_VISUAL';
+    } else if (t.includes('cctv') || t.includes('camera') || t.includes('biometric') || t.includes('access') || t.includes('gate')) {
+      category = 'SECURITY';
+    } else if (t.includes('computer') || t.includes('lab') || t.includes('oscilloscope') || t.includes('cnc') || t.includes('workstation')) {
+      category = 'LABORATORY';
+    }
+
+    const assetWhere: any = {};
+    if (typeof locationId === 'string' && isValidObjectId(locationId)) {
+      assetWhere.locationId = locationId;
+    }
+
+    const assets = await prisma.asset.findMany({
+      where: assetWhere,
+      include: { location: true, dependentOn: { include: { dependentOnAsset: true } } },
+    });
+
+    const scoredAssets = assets
+      .map((a) => {
+        let score = 0;
+        if (a.type === category) score += 3;
+        const words = a.name.toLowerCase().split(/\s+/);
+        for (const w of words) {
+          if (w.length > 2 && t.includes(w)) score += 4;
+        }
+        return { asset: a, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 4)
+      .map((x) => x.asset);
+
+    const similar = await prisma.complaint.findMany({
+      where: { category },
+      orderBy: { createdAt: 'desc' },
+      take: 3,
+      include: { asset: { include: { location: true } } },
+    });
+
+    let potentialRootCause: string | null = null;
+    if (scoredAssets.length > 0) {
+      const rootDep = scoredAssets[0].dependentOn?.[0]?.dependentOnAsset;
+      potentialRootCause = rootDep
+        ? `Upstream ${rootDep.name} (${scoredAssets[0].location?.name || 'Campus'})`
+        : `${scoredAssets[0].name} maintenance inspection`;
+    }
+
+    res.json({
+      category,
+      assets: scoredAssets,
+      similar,
+      potentialRootCause,
+    });
+  } catch (error) {
+    console.error('Analyze error:', error);
+    res.status(500).json({ error: 'Failed to analyze complaint text' });
+  }
+});
+
+app.post('/api/complaints', authenticateJWT, (req: AuthenticatedRequest, res) => {
   upload.single('image')(req, res, async (err) => {
     if (err instanceof multer.MulterError) {
       return res.status(400).json({ error: err.message });
@@ -177,94 +377,125 @@ app.post('/api/complaints', (req, res) => {
     }
 
     try {
-      const { title, description, category, priority, assetId, userId } = req.body;
-      const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
-      
-      const complaint = await prisma.complaint.create({
-        data: {
-          title, description, category, priority, imageUrl,
-          status: 'OPEN',
-          userId: userId,
-          assetId: assetId || null
-        }
-      });
+      const { title, description, category, priority, assetId, locationId } = req.body || {};
+      const userId = req.user?.id || req.body?.userId;
+
+      if (!title?.trim() || !description?.trim() || !category?.trim() || !priority?.trim()) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ error: 'Title, description, category, and priority are required.' });
+      }
+      if (!isValidObjectId(userId)) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(400).json({ error: 'Valid user session is required.' });
+      }
+
+      let resolvedAssetId: string | null = null;
+      let resolvedLocationId: string | null = isValidObjectId(locationId) ? locationId : null;
 
       if (assetId) {
+        if (!isValidObjectId(assetId)) {
+          if (req.file) fs.unlink(req.file.path, () => {});
+          return res.status(400).json({ error: 'Invalid asset ID.' });
+        }
+        const assetRecord = await prisma.asset.findUnique({ where: { id: assetId } });
+        if (!assetRecord) {
+          if (req.file) fs.unlink(req.file.path, () => {});
+          return res.status(404).json({ error: 'Selected asset not found.' });
+        }
+        resolvedAssetId = assetRecord.id;
+        resolvedLocationId = resolvedLocationId || assetRecord.locationId;
+      }
+
+      const imageUrl = req.file ? `/uploads/${req.file.filename}` : null;
+
+      const complaint = await prisma.complaint.create({
+        data: {
+          title: title.trim(),
+          description: description.trim(),
+          category: category.trim().toUpperCase(),
+          priority: priority.trim().toUpperCase(),
+          imageUrl,
+          status: 'OPEN',
+          userId,
+          locationId: resolvedLocationId,
+          assetId: resolvedAssetId,
+        },
+      });
+
+      if (resolvedAssetId) {
         await prisma.asset.update({
-          where: { id: assetId },
-          data: { status: priority === 'CRITICAL' || priority === 'HIGH' ? 'CRITICAL' : 'WARNING', failureCount: { increment: 1 }, lastFailureDate: new Date() }
+          where: { id: resolvedAssetId },
+          data: {
+            status: priority === 'CRITICAL' || priority === 'HIGH' ? 'CRITICAL' : 'WARNING',
+            failureCount: { increment: 1 },
+            lastFailureDate: new Date(),
+          },
         });
 
-        let currentAssetId = assetId;
-        let rootAssetId = assetId;
-        let maxDepth = 0;
-        const visited = new Set<string>();
-
-        while (currentAssetId && !visited.has(currentAssetId)) {
-          visited.add(currentAssetId);
-          const asset = await prisma.asset.findUnique({ where: { id: currentAssetId }, include: { dependentOn: true } });
-          if (asset && asset.dependentOn.length > 0) {
-            currentAssetId = asset.dependentOn[0].dependentOnId;
-            rootAssetId = currentAssetId;
-            maxDepth++;
-          } else {
-            break;
-          }
-        }
+        const impact = await analyzeAssetDependencyImpact(
+          prisma,
+          resolvedAssetId,
+          complaint.priority,
+          complaint.category
+        );
 
         let cluster = await prisma.problemCluster.findFirst({
-          where: { rootCauseId: rootAssetId, status: 'ACTIVE' }
+          where: { rootCauseId: impact.rootAssetId, status: 'ACTIVE' },
         });
-
-        let affectedCount = 0;
-        const getAffected = async (id: string) => {
-          affectedCount++;
-          const deps = await prisma.assetDependency.findMany({ where: { dependentOnId: id } });
-          for (const dep of deps) {
-            if (!visited.has(dep.assetId)) {
-              visited.add(dep.assetId);
-              await getAffected(dep.assetId);
-            }
-          }
-        };
-        visited.clear();
-        await getAffected(rootAssetId);
-
-        const affectedStudentsCount = affectedCount * (category === 'WATER_SUPPLY' || category === 'ELECTRICAL' ? 300 : category === 'NETWORK' ? 150 : 50);
-        const affectedLocationsCount = Math.max(1, Math.floor(affectedCount / 2));
-        const affectedServicesCount = affectedCount;
-
-        let impactSeverityScore = priority === 'CRITICAL' ? 9.5 : priority === 'HIGH' ? 8.0 : priority === 'MEDIUM' ? 6.0 : 4.0;
-        if (affectedCount > 3) impactSeverityScore = Math.min(10, impactSeverityScore + (affectedCount * 0.2));
-        
-        const estimatedDisruptionLevel = impactSeverityScore >= 9 ? 'CRITICAL' : impactSeverityScore >= 7.5 ? 'HIGH' : impactSeverityScore >= 5 ? 'MEDIUM' : 'LOW';
 
         if (!cluster) {
           cluster = await prisma.problemCluster.create({
             data: {
-              rootCauseId: rootAssetId, confidence: 92.5 + Math.min(5, maxDepth), status: 'ACTIVE',
-              affectedStudentsCount, affectedLocationsCount, affectedServicesCount,
-              impactSeverityScore, estimatedDisruptionLevel
-            }
+              rootCauseId: impact.rootAssetId,
+              confidence: impact.confidence,
+              status: 'ACTIVE',
+              affectedStudentsCount: impact.affectedStudentsCount,
+              affectedLocationsCount: impact.affectedLocationsCount,
+              affectedServicesCount: impact.affectedServicesCount,
+              impactSeverityScore: impact.impactSeverityScore,
+              estimatedDisruptionLevel: impact.estimatedDisruptionLevel,
+            },
           });
         } else {
+          const clusterComplaintCount = await prisma.complaint.count({
+            where: { clusterId: cluster.id, status: { not: 'RESOLVED' } },
+          });
+          const updatedConfidence = Math.min(98, cluster.confidence + Math.min(4, clusterComplaintCount));
+          const updatedSeverity = Math.min(10, Math.max(cluster.impactSeverityScore, impact.impactSeverityScore) + 0.2);
+
           await prisma.problemCluster.update({
             where: { id: cluster.id },
             data: {
-              affectedStudentsCount: cluster.affectedStudentsCount + Math.floor(affectedStudentsCount * 0.1),
-              impactSeverityScore: Math.min(10, cluster.impactSeverityScore + 0.1)
-            }
+              confidence: updatedConfidence,
+              affectedStudentsCount: Math.max(cluster.affectedStudentsCount, impact.affectedStudentsCount),
+              affectedLocationsCount: Math.max(cluster.affectedLocationsCount, impact.affectedLocationsCount),
+              affectedServicesCount: Math.max(cluster.affectedServicesCount, impact.affectedServicesCount),
+              impactSeverityScore: Number(updatedSeverity.toFixed(1)),
+              estimatedDisruptionLevel:
+                updatedSeverity >= 8.5 ? 'CRITICAL' : updatedSeverity >= 6.8 ? 'HIGH' : updatedSeverity >= 4.5 ? 'MEDIUM' : 'LOW',
+            },
           });
         }
 
         await prisma.complaint.update({
           where: { id: complaint.id },
-          data: { clusterId: cluster.id }
+          data: { clusterId: cluster.id },
         });
       }
 
-      res.json(complaint);
+      const fullComplaint = await prisma.complaint.findUnique({
+        where: { id: complaint.id },
+        include: {
+          user: { select: { id: true, role: true, department: true, registerNumber: true, year: true, name: true } },
+          location: true,
+          asset: { include: { location: true } },
+          cluster: true,
+        },
+      });
+
+      res.status(201).json(fullComplaint);
     } catch (dbError) {
+      console.error('Failed to create complaint:', dbError);
       if (req.file) {
         fs.unlink(req.file.path, () => {});
       }
@@ -273,195 +504,383 @@ app.post('/api/complaints', (req, res) => {
   });
 });
 
-app.put('/api/complaints/:id', async (req, res) => {
-  const { status, resolutionNote, resolutionImageUrl, checklist } = req.body;
-  
-  const data: any = {};
-  if (status) data.status = status;
-  if (checklist) data.checklist = checklist;
-  if (status === 'RESOLVED') {
-    data.resolvedAt = new Date();
-    data.resolutionNote = resolutionNote;
-    if (resolutionImageUrl) data.resolutionImageUrl = resolutionImageUrl;
-  }
-
-  const complaint = await prisma.complaint.update({
-    where: { id: req.params.id },
-    data,
-    include: { asset: true, cluster: { include: { complaints: true } } }
-  });
-
-  if (status === 'RESOLVED' && complaint.assetId) {
-    const openComplaints = await prisma.complaint.count({
-      where: { assetId: complaint.assetId, status: { not: 'RESOLVED' } }
-    });
-
-    if (openComplaints === 0) {
-      await prisma.asset.update({
-        where: { id: complaint.assetId },
-        data: { status: 'HEALTHY' }
-      });
-    }
-
-    await prisma.maintenanceLog.create({
-      data: {
-        assetId: complaint.assetId,
-        action: 'REPAIRED',
-        notes: resolutionNote || 'Resolved via complaint portal',
-        date: new Date()
+app.put(
+  '/api/complaints/:id',
+  authenticateJWT,
+  authorizeRoles('STAFF', 'ADMIN'),
+  async (req, res) => {
+    try {
+      const id = String(req.params.id || '');
+      if (!isValidObjectId(id)) {
+        return res.status(400).json({ error: 'Invalid complaint ID.' });
       }
-    });
 
-    if (complaint.clusterId) {
-      const openClusterComplaints = await prisma.complaint.count({
-        where: { clusterId: complaint.clusterId, status: { not: 'RESOLVED' } }
+      const existing = await prisma.complaint.findUnique({ where: { id } });
+      if (!existing) {
+        return res.status(404).json({ error: 'Complaint not found.' });
+      }
+
+      const { status, resolutionNote, resolutionImageUrl, checklist, sopNotes } = req.body || {};
+
+      if (status === 'RESOLVED') {
+        if (!resolutionNote || typeof resolutionNote !== 'string' || !resolutionNote.trim()) {
+          return res.status(400).json({ error: 'Final Resolution Notes are required before resolving.' });
+        }
+
+        const checklistRaw = checklist ?? existing.checklist;
+        if (checklistRaw) {
+          try {
+            const parsed = JSON.parse(checklistRaw);
+            if (Array.isArray(parsed) && parsed.some((item: any) => !item.done)) {
+              return res.status(400).json({ error: 'All SOP checklist steps must be completed before resolving.' });
+            }
+          } catch {
+            // ignore malformed legacy checklist
+          }
+        }
+      }
+
+      const data: any = {};
+      if (status) data.status = status;
+      if (checklist !== undefined) data.checklist = checklist;
+      if (sopNotes !== undefined) data.sopNotes = sopNotes;
+      if (resolutionNote !== undefined) data.resolutionNote = resolutionNote;
+
+      if (status === 'RESOLVED') {
+        data.resolvedAt = new Date();
+        data.resolutionNote = resolutionNote.trim();
+        if (resolutionImageUrl) data.resolutionImageUrl = resolutionImageUrl;
+      }
+
+      const complaint = await prisma.complaint.update({
+        where: { id },
+        data,
+        include: {
+          user: { select: { id: true, role: true, department: true, registerNumber: true, year: true, name: true } },
+          location: true,
+          asset: { include: { location: true } },
+          cluster: { include: { complaints: true } },
+        },
       });
-      if (openClusterComplaints === 0) {
-        await prisma.problemCluster.update({
-          where: { id: complaint.clusterId },
-          data: { status: 'RESOLVED', resolvedAt: new Date() }
+
+      if (status === 'RESOLVED' && complaint.assetId) {
+        const openComplaints = await prisma.complaint.count({
+          where: { assetId: complaint.assetId, status: { not: 'RESOLVED' } },
         });
+
+        if (openComplaints === 0) {
+          const asset = await prisma.asset.findUnique({ where: { id: complaint.assetId } });
+          await prisma.asset.update({
+            where: { id: complaint.assetId },
+            data: { status: asset && asset.reliabilityScore < 60 ? 'WARNING' : 'HEALTHY' },
+          });
+        }
+
+        await prisma.maintenanceLog.create({
+          data: {
+            assetId: complaint.assetId,
+            action: 'REPAIRED',
+            notes: data.resolutionNote || 'Resolved via maintenance portal',
+            date: new Date(),
+          },
+        });
+
+        if (complaint.clusterId) {
+          const openClusterComplaints = await prisma.complaint.count({
+            where: { clusterId: complaint.clusterId, status: { not: 'RESOLVED' } },
+          });
+          if (openClusterComplaints === 0) {
+            await prisma.problemCluster.update({
+              where: { id: complaint.clusterId },
+              data: { status: 'RESOLVED', resolvedAt: new Date() },
+            });
+          }
+        }
       }
+
+      res.json(complaint);
+    } catch (error) {
+      console.error('Error updating complaint:', error);
+      res.status(500).json({ error: 'Failed to update complaint' });
     }
   }
+);
 
-  res.json(complaint);
+// Digital Twin map data
+app.get('/api/campus-map', authenticateJWT, async (_req, res) => {
+  try {
+    const [locations, complaints] = await Promise.all([
+      prisma.location.findMany({ include: { assets: true }, orderBy: { name: 'asc' } }),
+      prisma.complaint.findMany({
+        where: { status: { not: 'RESOLVED' } },
+        include: { asset: true },
+      }),
+    ]);
+
+    const enriched = locations.map((loc) => {
+      const locComplaints = complaints.filter(
+        (c) => c.locationId === loc.id || c.asset?.locationId === loc.id
+      );
+      const { score, status } = calculateHealthWithBreakdown(loc.assets, locComplaints);
+      return {
+        ...loc,
+        healthScore: score,
+        healthStatus: status,
+        activeComplaintCount: locComplaints.length,
+      };
+    });
+
+    res.json(enriched);
+  } catch (error) {
+    console.error('Error fetching campus map:', error);
+    res.status(500).json({ error: 'Failed to fetch campus map' });
+  }
 });
 
-// Get Digital Twin map data
-app.get('/api/campus-map', async (req, res) => {
-  const locations = await prisma.location.findMany({ include: { assets: true } });
-  res.json(locations);
-});
+// Problem Clusters with resolved root-cause asset & dependency details
+app.get('/api/clusters', authenticateJWT, async (_req, res) => {
+  try {
+    const [clusters, allAssets, allDeps] = await Promise.all([
+      prisma.problemCluster.findMany({
+        include: {
+          complaints: {
+            include: {
+              location: true,
+              asset: {
+                include: {
+                  location: true,
+                  dependentOn: { include: { dependentOnAsset: { include: { location: true } } } },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { impactSeverityScore: 'desc' },
+      }),
+      prisma.asset.findMany({ include: { location: true } }),
+      prisma.assetDependency.findMany(),
+    ]);
 
-// Clusters
-app.get('/api/clusters', async (req, res) => {
-  const clusters = await prisma.problemCluster.findMany({
-    include: { complaints: { include: { asset: { include: { location: true } } } } },
-    orderBy: { impactSeverityScore: 'desc' }
-  });
-  res.json(clusters);
+    const assetMap = new Map(allAssets.map((a) => [a.id, a]));
+
+    const enriched = clusters.map((cluster) => {
+      const rootCauseAsset = cluster.rootCauseId ? assetMap.get(cluster.rootCauseId) || null : null;
+
+      // Build real downstream affected services & locations from AssetDependency graph
+      const visited = new Set<string>();
+      const queue: string[] = rootCauseAsset ? [rootCauseAsset.id] : [];
+      const downstreamAssets: any[] = [];
+
+      while (queue.length > 0) {
+        const curr = queue.shift()!;
+        if (visited.has(curr)) continue;
+        visited.add(curr);
+        const assetObj = assetMap.get(curr);
+        if (assetObj) downstreamAssets.push(assetObj);
+        for (const d of allDeps) {
+          if (d.dependentOnId === curr && !visited.has(d.assetId)) {
+            queue.push(d.assetId);
+          }
+        }
+      }
+
+      const affectedServices = Array.from(new Set(downstreamAssets.map((a) => a.type)));
+      const affectedLocationNames = Array.from(
+        new Set(downstreamAssets.map((a) => a.location?.name).filter(Boolean))
+      );
+
+      const explanation = rootCauseAsset
+        ? `Dependency trace links ${cluster.complaints.length} complaint(s) to ${rootCauseAsset.name} (${rootCauseAsset.location?.name || 'Campus'}), impacting ${downstreamAssets.length} connected asset(s) across ${Math.max(1, affectedLocationNames.length)} location(s).`
+        : `Correlated from ${cluster.complaints.length} reported complaint(s).`;
+
+      return {
+        ...cluster,
+        rootCauseAsset,
+        affectedServices,
+        affectedLocationNames,
+        downstreamCount: downstreamAssets.length,
+        explanation,
+      };
+    });
+
+    res.json(enriched);
+  } catch (error) {
+    console.error('Error fetching clusters:', error);
+    res.status(500).json({ error: 'Failed to fetch problem clusters' });
+  }
 });
 
 // Asset DNA
-app.get('/api/assets/:id/dna', async (req, res) => {
-  const asset = await prisma.asset.findUnique({
-    where: { id: req.params.id },
-    include: {
-      maintenanceLogs: { orderBy: { date: 'desc' } },
-      complaints: { orderBy: { createdAt: 'desc' } },
-      dependencies: { include: { dependentOnAsset: true } },
-      dependentOn: { include: { asset: true } },
-      location: true
+app.get('/api/assets/:id/dna', authenticateJWT, async (req, res) => {
+  try {
+    const id = String(req.params.id || '');
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Invalid asset ID.' });
     }
-  });
-  if (!asset) return res.status(404).json({ error: 'Not found' });
-  res.json(asset);
+
+    const asset = await prisma.asset.findUnique({
+      where: { id },
+      include: {
+        maintenanceLogs: { orderBy: { date: 'desc' } },
+        complaints: { orderBy: { createdAt: 'desc' } },
+        // dependencies = records where dependentOnId == this asset (downstream assets relying on this one)
+        dependencies: { include: { asset: { include: { location: true } } } },
+        // dependentOn = records where assetId == this asset (upstream assets this one relies on)
+        dependentOn: { include: { dependentOnAsset: { include: { location: true } } } },
+        location: true,
+      },
+    });
+    if (!asset) return res.status(404).json({ error: 'Asset not found' });
+    res.json(asset);
+  } catch (error) {
+    console.error('Error fetching asset DNA:', error);
+    res.status(500).json({ error: 'Failed to fetch asset DNA' });
+  }
 });
 
-// Analytics
-app.get('/api/analytics', async (req, res) => {
+// Analytics & Intelligence Engine
+app.get('/api/analytics', authenticateJWT, async (_req, res) => {
   try {
-    const assets = await prisma.asset.findMany();
-    const complaints = await prisma.complaint.findMany({ include: { user: true, asset: { include: { location: true } }, cluster: true } });
-    
-    // Number of unique Problem Groups with ACTIVE status
-    const activeClustersCount = await prisma.problemCluster.count({
-      where: { status: 'ACTIVE' }
-    });
+    const [assets, locations, complaints, activeClustersCount] = await Promise.all([
+      prisma.asset.findMany({ include: { location: true } }),
+      prisma.location.findMany({ include: { assets: true } }),
+      prisma.complaint.findMany({
+        include: {
+          user: { select: { id: true, role: true, department: true, registerNumber: true, year: true, name: true } },
+          location: true,
+          asset: { include: { location: true } },
+          cluster: true,
+        },
+      }),
+      prisma.problemCluster.count({ where: { status: 'ACTIVE' } }),
+    ]);
 
-    // Critical Assets = Status == CRITICAL OR Reliability Score < 60
-    const criticalAssetsCount = assets.filter(a => a.status === 'CRITICAL' || a.reliabilityScore < 60).length;
+    const criticalAssetsCount = assets.filter(
+      (a) => a.status === 'CRITICAL' || a.reliabilityScore < 60
+    ).length;
+    const activeComplaintsCount = complaints.filter(
+      (c) => c.status === 'OPEN' || c.status === 'IN_PROGRESS'
+    ).length;
+    const escalatedCount = complaints.filter(
+      (c) => c.escalationLevel !== 'NONE' && c.status !== 'RESOLVED'
+    ).length;
 
-    const activeComplaintsCount = complaints.filter(c => c.status === 'OPEN' || c.status === 'IN_PROGRESS').length;
-
-    const escalatedCount = complaints.filter(c => c.escalationLevel !== 'NONE' && c.status !== 'RESOLVED').length;
-    
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
-    const resolvedTodayCount = complaints.filter(c => c.status === 'RESOLVED' && c.resolvedAt && new Date(c.resolvedAt) >= startOfDay).length;
+    const resolvedTodayCount = complaints.filter(
+      (c) => c.status === 'RESOLVED' && c.resolvedAt && new Date(c.resolvedAt) >= startOfDay
+    ).length;
 
-    // Dynamic Health Calculation
-    const calculateHealth = (assetList: any[], relevantComplaints: any[]) => {
-      const openComps = relevantComplaints.filter(c => c.status === 'OPEN' || c.status === 'IN_PROGRESS');
-      const criticalAssets = assetList.filter(a => a.status === 'CRITICAL');
-      const poorRelAssets = assetList.filter(a => a.reliabilityScore < 60);
+    // Overall Health Score + Methodology
+    const overallResult = calculateHealthWithBreakdown(assets, complaints);
 
-      if (openComps.length === 0 && criticalAssets.length === 0 && poorRelAssets.length === 0) {
-        return 100;
-      }
-
-      let penalty = 0;
-
-      // Penalize for active complaints based on priority and ripple impact
-      openComps.forEach(c => {
-        if (c.priority === 'CRITICAL') penalty += 7.5;
-        else if (c.priority === 'HIGH') penalty += 3.5;
-        else if (c.priority === 'MEDIUM') penalty += 1.5;
-        else penalty += 0.5; // LOW
-
-        if (c.cluster && c.cluster.impactSeverityScore) {
-          penalty += (c.cluster.impactSeverityScore * 0.2);
-        }
-      });
-
-      // Penalize for critical or poor reliability assets
-      penalty += (criticalAssets.length * 2.0);
-      penalty += (poorRelAssets.length * 1.0);
-
-      // Dampen the penalty for very high complaint volumes so it reduces gradually
-      let finalPenalty = penalty;
-      if (penalty > 20) {
-        finalPenalty = 20 + (penalty - 20) * 0.5; // Slower reduction after 20%
-      }
-
-      let score = 100 - finalPenalty;
-      return Math.max(0, Math.min(100, Math.round(score)));
-    };
-
-    // Extract all unique categories dynamically
-    const allCategories = Array.from(new Set(assets.map(a => a.type)));
-    
+    // Category-wise Health Scores
+    const allCategories = Array.from(new Set(assets.map((a) => a.type)));
     const categoryHealth: Record<string, number> = {};
-    allCategories.forEach(cat => {
-      const catAssets = assets.filter(a => a.type === cat);
-      const catComplaints = complaints.filter(c => c.category === cat);
-      categoryHealth[cat.toLowerCase()] = calculateHealth(catAssets, catComplaints);
+    allCategories.forEach((cat) => {
+      const catAssets = assets.filter((a) => a.type === cat);
+      const catComplaints = complaints.filter((c) => c.category === cat);
+      categoryHealth[cat.toLowerCase()] = calculateHealthWithBreakdown(catAssets, catComplaints).score;
     });
 
-    const overallHealth = calculateHealth(assets, complaints);
+    // Location-wise Health Scores
+    const locationHealth = locations.map((loc) => {
+      const locComplaints = complaints.filter(
+        (c) => c.locationId === loc.id || c.asset?.locationId === loc.id
+      );
+      const calc = calculateHealthWithBreakdown(loc.assets, locComplaints);
+      return {
+        id: loc.id,
+        name: loc.name,
+        type: loc.type,
+        score: calc.score,
+        status: calc.status,
+        assetCount: loc.assets.length,
+        openComplaints: calc.methodology.openComplaintsCount,
+      };
+    });
 
-    const byCategory = complaints.reduce((acc: any, c) => {
+    // Distributions from real complaints
+    const byCategory = complaints.reduce((acc: Record<string, number>, c) => {
       acc[c.category] = (acc[c.category] || 0) + 1;
       return acc;
     }, {});
 
-    const byDepartment = complaints.reduce((acc: any, c) => {
+    const byDepartment = complaints.reduce((acc: Record<string, number>, c) => {
       const dept = c.user?.department || 'Unknown';
       acc[dept] = (acc[dept] || 0) + 1;
       return acc;
     }, {});
 
-    const byStatus = complaints.reduce((acc: any, c) => {
+    const byStatus = complaints.reduce((acc: Record<string, number>, c) => {
       acc[c.status] = (acc[c.status] || 0) + 1;
       return acc;
     }, {});
 
+    // Real Average Resolution Time by Category (in hours)
+    const resolvedWithTimes = complaints.filter((c) => c.status === 'RESOLVED' && c.resolvedAt);
+    const resolutionStatsMap = new Map<string, { totalHours: number; count: number }>();
+    for (const c of resolvedWithTimes) {
+      const hours = Math.max(
+        0.1,
+        (new Date(c.resolvedAt!).getTime() - new Date(c.createdAt).getTime()) / (1000 * 60 * 60)
+      );
+      const curr = resolutionStatsMap.get(c.category) || { totalHours: 0, count: 0 };
+      curr.totalHours += hours;
+      curr.count++;
+      resolutionStatsMap.set(c.category, curr);
+    }
+    const resolutionTimes = Array.from(resolutionStatsMap.entries()).map(([name, v]) => ({
+      name,
+      hours: Number((v.totalHours / v.count).toFixed(1)),
+      count: v.count,
+    }));
+
+    // Real Complaint Volume Timeline (last 7 days from actual complaints)
+    const dailyMap = new Map<string, number>();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const key = d.toLocaleDateString('en-US', { weekday: 'short' });
+      dailyMap.set(key, 0);
+    }
+    for (const c of complaints) {
+      const diffDays = (Date.now() - new Date(c.createdAt).getTime()) / (1000 * 60 * 60 * 24);
+      if (diffDays <= 7) {
+        const key = new Date(c.createdAt).toLocaleDateString('en-US', { weekday: 'short' });
+        if (dailyMap.has(key)) {
+          dailyMap.set(key, (dailyMap.get(key) || 0) + 1);
+        }
+      }
+    }
+    const complaintTrend = Array.from(dailyMap.entries()).map(([time, vol]) => ({ time, vol }));
+
+    // Hidden Problem Discovery
+    const hiddenProblems = discoverHiddenProblems(assets, complaints, locations);
+
     res.json({
       health: {
-        overall: overallHealth,
-        ...categoryHealth
+        overall: overallResult.score,
+        ...categoryHealth,
       },
+      healthMethodology: overallResult.methodology,
+      locationHealth,
       metrics: {
         activeClusters: activeClustersCount,
         criticalAssets: criticalAssetsCount,
         activeComplaints: activeComplaintsCount,
         resolvedToday: resolvedTodayCount,
-        escalated: escalatedCount
+        escalated: escalatedCount,
+        totalComplaints: complaints.length,
+        totalAssets: assets.length,
+        totalLocations: locations.length,
       },
-      byCategory: Object.keys(byCategory).map(k => ({ name: k, value: byCategory[k] })),
-      byDepartment: Object.keys(byDepartment).map(k => ({ name: k, value: byDepartment[k] })),
-      byStatus: Object.keys(byStatus).map(k => ({ name: k, value: byStatus[k] }))
+      byCategory: Object.keys(byCategory).map((k) => ({ name: k, value: byCategory[k] })),
+      byDepartment: Object.keys(byDepartment).map((k) => ({ name: k, value: byDepartment[k] })),
+      byStatus: Object.keys(byStatus).map((k) => ({ name: k, value: byStatus[k] })),
+      resolutionTimes,
+      complaintTrend,
+      hiddenProblems,
     });
   } catch (error) {
     console.error('Analytics Error:', error);
@@ -469,6 +888,16 @@ app.get('/api/analytics', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+// Start server after checking DB bootstrap
+async function startServer() {
+  await bootstrapDatabaseIfEmpty();
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+if (require.main === module) {
+  startServer();
+}
+
+export { app, prisma, bootstrapDatabaseIfEmpty };

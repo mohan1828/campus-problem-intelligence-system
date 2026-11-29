@@ -8,9 +8,14 @@ services:
     startCommand: npm start
 
     envVars:
+      - key: NODE_ENV
+        value: production
       - key: DATABASE_URL
-        value: file:./dev.db
-
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        value: https://campus-problem-intelligence-system.vercel.app
       - key: PORT
         value: "3001"
 

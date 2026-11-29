@@ -4,7 +4,7 @@ publish = "dist"
 command = "npm run build"
 
 [build.environment]
-  VITE_API_URL = "https://campus-problem-intelligence-systems.onrender.com"
+  VITE_API_URL = "https://campus-intelligence-api.onrender.com"
 
 [[redirects]]
 from = "/*"
